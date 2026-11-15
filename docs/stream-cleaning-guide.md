@@ -88,6 +88,9 @@ Rscript docs/stream-cleaning-cli.R input.csv config.rds output-directory --resum
 读取自己生成的配置、manifest 和分块 RDS。manifest 中的总记录数与 summary 的
 字段数分开记录，三列、十万条记录对应三十万个待解析字段值。
 
+分块 RDS 保留 R 数值及其属性。CSV 使用文本表示数值，重新读取时可能出现
+浮点尾数差异。需要逐项精确比较时，使用分块 RDS 或 collect_cn_stream 的结果。
+
 ## 恢复约定
 
 处理中间数据保存在 output-directory.work，完成后发布为 output-directory。

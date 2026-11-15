@@ -95,6 +95,10 @@ Read configurations, manifests and chunk RDS files that you generated. The
 manifest counts source records separately from summary field counts. Three
 configured columns across 100000 records produce 300000 field values.
 
+Chunk RDS files preserve R values and their attributes. CSV represents numbers
+as text, so reading it back can introduce floating-point tail differences. Use
+the chunk RDS files or collect_cn_stream results for exact comparisons.
+
 ## Recovery contract
 
 Intermediate files live in output-directory.work and are published to
