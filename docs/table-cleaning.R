@@ -21,10 +21,13 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
     stop('`chunk_size` must be a positive representable integer.',call.=FALSE)
   if (.row_names_info(raw,1L)>0L)
     stop('CSV records have more fields than the header.',call.=FALSE)
-  if (anyDuplicated(names(raw)) || any(!nzchar(names(raw))) ||
-      !all(spec$column %in% names(raw)) ||
-      (!is.null(id_column) && !id_column %in% names(raw)))
-    stop('CSV columns must be uniquely named and contain the configured fields.',call.=FALSE)
+  if (anyDuplicated(names(raw)) || any(!nzchar(names(raw))))
+    stop('CSV columns must have unique nonempty names.',call.=FALSE)
+  absent <- setdiff(spec$column,names(raw))
+  if (length(absent))
+    stop(paste0('Configured CSV columns are missing: ',paste(absent,collapse=', ')),call.=FALSE)
+  if (!is.null(id_column) && !id_column %in% names(raw))
+    stop(paste0('ID column is missing: ',id_column),call.=FALSE)
   parsers <- lapply(spec$parser,function(kind)
     getExportedValue('cncleanr',paste0('parse_cn_',kind)))
   if (is.null(missing))
@@ -33,7 +36,10 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
       any(!vapply(missing,function(x) is.character(x) && is.null(dim(x)),logical(1))))
     stop('`missing` must contain one character marker vector per configured column.',call.=FALSE)
   templates <- lapply(seq_len(nrow(spec)),function(i) {
-    value <- parsers[[i]](character(),unit=if(spec$unit[i]=='') NULL else spec$unit[i],na=missing[[i]])
+    value <- tryCatch(
+      parsers[[i]](character(),unit=if(spec$unit[i]=='') NULL else spec$unit[i],na=missing[[i]]),
+      error=function(e) stop(paste0('Configuration for column "',spec$column[i],
+        '": ',conditionMessage(e)),call.=FALSE))
     if (is.data.frame(value)) value else data.frame(value=as.numeric(value))
   })
   generated <- unlist(lapply(seq_len(nrow(spec)),function(i)

@@ -8,11 +8,21 @@ cn_stream_config <- function(spec) {
     stop('Configuration requires column/parser/unit and optional format/missing columns.',call.=FALSE)
   base <- spec[,c('column','parser','unit'),drop=FALSE]
   rownames(base) <- NULL
+  if (!nrow(base) || any(!vapply(base,function(x) is.character(x) && is.null(dim(x)),logical(1))))
+    stop('column/parser/unit must be nonempty character columns.',call.=FALSE)
+  for (name in names(base)) {
+    missing_value <- which(is.na(base[[name]]))
+    if(length(missing_value))
+      stop(paste0('Missing ',name,' in configuration row ',missing_value[1L],'.'),call.=FALSE)
+  }
   formats <- if('format' %in% names(spec)) spec$format else rep('native',nrow(spec))
-  if (!is.character(formats) || !is.null(dim(formats)) || anyNA(formats) ||
-      any(!formats %in% c('native','ratio','percent_points')) ||
-      any(formats!='native' & base$unit!=''))
-    stop('Formats are native/ratio/percent_points; ratio formats require an empty monetary unit.',call.=FALSE)
+  if (!is.character(formats) || !is.null(dim(formats)))
+    stop('format must be a character column.',call.=FALSE)
+  invalid <- which(is.na(formats) | !formats %in% c('native','ratio','percent_points') |
+                   (formats!='native' & base$unit!=''))
+  if(length(invalid))
+    stop(paste0('Configuration for column "',base$column[invalid[1L]],
+      '": format must be native/ratio/percent_points, with an empty unit for ratio formats.'),call.=FALSE)
   missing <- if('missing' %in% names(spec)) spec$missing else
     rep(list(eval(formals(cncleanr::parse_cn_number)$na)),nrow(spec))
   list(spec=base,formats=unname(formats),missing=unname(missing))

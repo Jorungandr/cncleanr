@@ -13,6 +13,15 @@ source('docs/stream-cleaning.R',encoding='UTF-8')
   spec <- data.frame(column=c('amount','estimate','interval'),
     parser=c('number','quantity','range'),unit=c('百元','','千元'),stringsAsFactors=FALSE)
   write.csv(raw,input,row.names=FALSE,fileEncoding='UTF-8')
+  invalid_config <- spec
+  invalid_config$unit[2L] <- 'unknown'
+  error <- tryCatch(clean_cn_csv_stream(input,invalid_config,file.path(root,'bad-unit')),error=identity)
+  stopifnot(inherits(error,'error'),grepl('estimate',conditionMessage(error),fixed=TRUE))
+  invalid_config <- spec
+  invalid_config$format <- c('native','percent_points','native')
+  invalid_config$unit[2L] <- '万元'
+  error <- tryCatch(clean_cn_csv_stream(input,invalid_config,file.path(root,'bad-format')),error=identity)
+  stopifnot(inherits(error,'error'),grepl('estimate',conditionMessage(error),fixed=TRUE))
   run <- function(name,chunk=2L,...) clean_cn_csv_stream(input,spec,file.path(root,name),
     id_column='id',chunk_size=chunk,...)
   expected <- clean_cn_table(raw,spec,'id')
