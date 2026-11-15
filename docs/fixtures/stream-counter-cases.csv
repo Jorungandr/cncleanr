@@ -1,0 +1,13 @@
+case_id,source,source_row,field,raw,unit,expected_value,repository
+Jorungandr/cncleanr:stars,github_counters,1,stars,0,,0,Jorungandr/cncleanr
+Jorungandr/cncleanr:forks,github_counters,2,forks,0,,0,Jorungandr/cncleanr
+Jorungandr/cncleanr:open_issues,github_counters,3,open_issues,0,,0,Jorungandr/cncleanr
+Rdatatable/data.table:stars,github_counters,4,stars,3929,,3929,Rdatatable/data.table
+Rdatatable/data.table:forks,github_counters,5,forks,1060,,1060,Rdatatable/data.table
+Rdatatable/data.table:open_issues,github_counters,6,open_issues,980,,980,Rdatatable/data.table
+tidyverse/dplyr:stars,github_counters,7,stars,5083,,5083,tidyverse/dplyr
+tidyverse/dplyr:forks,github_counters,8,forks,2108,,2108,tidyverse/dplyr
+tidyverse/dplyr:open_issues,github_counters,9,open_issues,98,,98,tidyverse/dplyr
+tidyverse/readr:stars,github_counters,10,stars,1041,,1041,tidyverse/readr
+tidyverse/readr:forks,github_counters,11,forks,297,,297,tidyverse/readr
+tidyverse/readr:open_issues,github_counters,12,open_issues,108,,108,tidyverse/readr

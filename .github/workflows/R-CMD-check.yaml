@@ -81,6 +81,7 @@ jobs:
           source("docs/readme-audit.R", encoding = "UTF-8")
           source("docs/salary-adapter-audit.R", encoding = "UTF-8")
           source("docs/table-cleaning-audit.R", encoding = "UTF-8")
+          source("docs/stream-cleaning-audit.R", encoding = "UTF-8")
 
       - uses: r-lib/actions/check-r-package@v2
         with:
@@ -107,6 +108,9 @@ jobs:
             if (status != 0L) stop("Installed-package audit failed: ", script)
           }
           # Small source-derived cases are offline; full snapshots stay local.
+          status <- system2(file.path(R.home("bin"), "Rscript"),
+            c("docs/stream-cleaning-audit.R", shQuote(lib)))
+          if (status != 0L) stop("Installed streaming/CLI audit failed")
           status <- system2(file.path(R.home("bin"), "Rscript"),
             c("docs/business-validation.R", shQuote(lib),
               "docs/fixtures/business-cases.csv", shQuote(tempfile("cncleanr-business-"))))

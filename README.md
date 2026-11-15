@@ -13,6 +13,8 @@
 [薪资示例](docs/salary-adapter-guide.md)。
 需要按列配置并一次输出清洗表、复核表和质量汇总时，使用
 [完整 CSV 清洗示例](docs/table-cleaning-guide.md)。
+百万级 CSV 的逐批读写、字段缺失配置及检查点续跑见
+[大文件流式清洗](docs/stream-cleaning-guide.md)。
 
 ## 安装
 

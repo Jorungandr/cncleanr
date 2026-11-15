@@ -1,11 +1,9 @@
 # Repository example. Source explicitly from the checkout root.
-clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size = 10000L) {
+clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, missing = NULL) {
   scalar_text <- function(x) is.character(x) && length(x)==1L &&
     is.null(dim(x)) && !is.na(x) && nzchar(x)
-  if (!scalar_text(input) || !file.exists(input) || dir.exists(input))
-    stop('`input` must name an existing CSV file.',call.=FALSE)
-  if (!scalar_text(output_dir) || file.exists(output_dir))
-    stop('`output_dir` must name a new directory.',call.=FALSE)
+  if (!is.data.frame(raw) || any(!vapply(raw,is.character,logical(1))))
+    stop('`raw` must be a data frame of character columns.',call.=FALSE)
   if (!is.data.frame(spec) || !setequal(names(spec),c('column','parser','unit')) ||
       ncol(spec)!=3L || nrow(spec)==0L ||
       any(!vapply(spec,function(column) is.character(column) && is.null(dim(column)),logical(1))) || anyNA(spec))
@@ -21,10 +19,6 @@ clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size =
       !is.null(dim(chunk_size)) || is.na(chunk_size) || !is.finite(chunk_size) ||
       chunk_size<1 || chunk_size!=trunc(chunk_size) || chunk_size>.Machine$integer.max)
     stop('`chunk_size` must be a positive representable integer.',call.=FALSE)
-  raw <- withCallingHandlers(
-    read.csv(input,colClasses='character',na.strings=character(),fill=FALSE,
-             check.names=FALSE,fileEncoding='UTF-8'),
-    warning=function(w) stop(conditionMessage(w),call.=FALSE))
   if (.row_names_info(raw,1L)>0L)
     stop('CSV records have more fields than the header.',call.=FALSE)
   if (anyDuplicated(names(raw)) || any(!nzchar(names(raw))) ||
@@ -33,8 +27,13 @@ clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size =
     stop('CSV columns must be uniquely named and contain the configured fields.',call.=FALSE)
   parsers <- lapply(spec$parser,function(kind)
     getExportedValue('cncleanr',paste0('parse_cn_',kind)))
+  if (is.null(missing))
+    missing <- rep(list(eval(formals(cncleanr::parse_cn_number)$na)),nrow(spec))
+  if (!is.list(missing) || length(missing)!=nrow(spec) ||
+      any(!vapply(missing,function(x) is.character(x) && is.null(dim(x)),logical(1))))
+    stop('`missing` must contain one character marker vector per configured column.',call.=FALSE)
   templates <- lapply(seq_len(nrow(spec)),function(i) {
-    value <- parsers[[i]](character(),unit=if(spec$unit[i]=='') NULL else spec$unit[i])
+    value <- parsers[[i]](character(),unit=if(spec$unit[i]=='') NULL else spec$unit[i],na=missing[[i]])
     if (is.data.frame(value)) value else data.frame(value=as.numeric(value))
   })
   generated <- unlist(lapply(seq_len(nrow(spec)),function(i)
@@ -59,7 +58,7 @@ clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size =
     for (start in starts) {
       rows <- seq.int(start,min(size,as.double(start)+chunk_size-1))
       parsed <- suppressWarnings(parsers[[i]](raw[[field]][rows],
-        unit=if(spec$unit[i]=='') NULL else spec$unit[i]))
+        unit=if(spec$unit[i]=='') NULL else spec$unit[i],na=missing[[i]]))
       problems <- cncleanr::cn_problems(parsed)
       report <- cncleanr::cn_summary(parsed)
       frame <- if(is.data.frame(parsed)) parsed else data.frame(value=as.numeric(parsed))
@@ -90,6 +89,21 @@ clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size =
   reasons <- do.call(rbind,reason_parts)
   rownames(review) <- rownames(reasons) <- NULL
   result <- list(cleaned=cleaned,review=review,summary=summary,reasons=reasons,spec=spec)
+  result
+}
+
+clean_cn_csv <- function(input, spec, output_dir, id_column = NULL, chunk_size = 10000L) {
+  scalar_text <- function(x) is.character(x) && length(x)==1L &&
+    is.null(dim(x)) && !is.na(x) && nzchar(x)
+  if (!scalar_text(input) || !file.exists(input) || dir.exists(input))
+    stop('`input` must name an existing CSV file.',call.=FALSE)
+  if (!scalar_text(output_dir) || file.exists(output_dir))
+    stop('`output_dir` must name a new directory.',call.=FALSE)
+  raw <- withCallingHandlers(
+    read.csv(input,colClasses='character',na.strings=character(),fill=FALSE,
+             check.names=FALSE,fileEncoding='UTF-8'),
+    warning=function(w) stop(conditionMessage(w),call.=FALSE))
+  result <- clean_cn_table(raw,spec,id_column,chunk_size)
   parent <- dirname(output_dir)
   dir.create(parent,recursive=TRUE,showWarnings=FALSE)
   if (!dir.exists(parent)) stop('Output parent could not be created.',call.=FALSE)

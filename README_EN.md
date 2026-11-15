@@ -13,6 +13,8 @@ Start table cleaning with the [CSV example](docs/csv-cleaning_EN.md). Fields wit
 K, pay periods or “13薪” use the [salary example](docs/salary-adapter-guide_EN.md).
 For per-column configuration with cleaned data, review tables and quality
 summaries, use the [complete CSV workflow](docs/table-cleaning-guide_EN.md).
+For batch input/output, per-field missing markers and checkpoint recovery, see
+[streaming large CSV files](docs/stream-cleaning-guide_EN.md).
 
 ## Installation
 
