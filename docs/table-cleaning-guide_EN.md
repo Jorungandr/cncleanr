@@ -2,7 +2,7 @@
 
 [中文](table-cleaning-guide.md)
 
-Run from the complete repository root with cncleanr 0.2.25 installed.
+Run from the complete repository root with cncleanr 0.2.26 installed.
 The example function `clean_cn_csv()` is defined in `docs/table-cleaning.R`.
 
 ```r

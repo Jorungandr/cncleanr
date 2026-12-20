@@ -2,7 +2,7 @@
 
 [中文](stream-cleaning-guide.md)
 
-Run from the complete checkout root with cncleanr 0.2.25 installed.
+Run from the complete checkout root with cncleanr 0.2.26 installed.
 
 ```r
 source("docs/stream-cleaning.R", local = TRUE, encoding = "UTF-8")

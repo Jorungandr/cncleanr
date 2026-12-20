@@ -1,3 +1,8 @@
+# cncleanr 0.2.26
+
+* Adds clean_cn_table() for selected data-frame columns, automatic monetary and
+  percent header units, per-field review records and quality counts.
+
 # cncleanr 0.2.25
 
 * Adds fixed-seed independent arithmetic tests for 3000 scalar values, 3000

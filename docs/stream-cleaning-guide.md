@@ -2,7 +2,7 @@
 
 [English](stream-cleaning-guide_EN.md)
 
-在完整仓库根目录运行，需要已安装 cncleanr 0.2.25。
+在完整仓库根目录运行，需要已安装 cncleanr 0.2.26。
 
 ```r
 source("docs/stream-cleaning.R", local = TRUE, encoding = "UTF-8")

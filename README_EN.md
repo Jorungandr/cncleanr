@@ -8,7 +8,7 @@
 
 It does not merely extract the first number it encounters. A non-missing value that cannot be interpreted in full becomes `NA`, produces a warning, and records a structured reason.
 
-Choose a function using the [six-function reference](#return-value-reference).
+Choose a function using the [function reference](#return-value-reference).
 Start table cleaning with the [CSV example](docs/csv-cleaning_EN.md). Fields with
 K, pay periods or “13薪” use the [salary example](docs/salary-adapter-guide_EN.md).
 For per-column configuration with cleaned data, review tables and quality
@@ -26,13 +26,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.2.25. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.2.26. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.25")
+pak::pak("Jorungandr/cncleanr@v0.2.26")
 ```
 
 ### Development version and source installation
@@ -96,6 +96,21 @@ See the [performance closeout](docs/performance-final.md) for 100k/million-row m
 exponent) while retaining tail direction at rounding boundaries. The repair runs
 only in the long, extreme-value fallback; ordinary fast paths are unchanged.
 See the [repair and performance validation](docs/long-decimal.md).
+
+## Cleaning a data frame
+
+Selected columns recognize trailing monetary units and percent signs in parentheses or square brackets, including full-width forms. Unknown labels give no header scaling. In percent columns both 15 and 15% yield 0.15. For values already stored as fractions, specify `unit = ""` to disable detection. Explicit settings take priority. Conflicting monetary cells enter the review table.
+
+```r
+library(cncleanr)
+d <- data.frame("收入（万元）" = c("3", "4万元", "2亿元"),
+                "增长率（%）" = c("15", "15%", "暂无"), check.names = FALSE)
+out <- clean_cn_table(d, names(d))
+out$cleaned
+out$review
+out$summary
+stopifnot(identical(out$cleaned[["收入（万元）__value"]], c(30000, 40000, NA)))
+```
 
 ## Enterprise revenue cleaning example
 
@@ -378,6 +393,7 @@ Every parser preserves input order and returns one result for each input. Proble
 | `parse_cn_quantity()` | A data frame with `value` and `qualifier` columns |
 | `parse_cn_range()` | A data frame with `lower`, `upper`, `lower_inclusive`, and `upper_inclusive` columns |
 | `cn_problems()` | A data frame with `index`, `value`, and `reason` columns; zero rows when there are no problems |
+| `clean_cn_table()` | Clean selected columns and return data, review records, counts and resolved settings |
 | `cn_subset()` | A selected, reordered or repeated parser result with remapped problem indices |
 | `cn_summary()` | A list containing `counts` and `reasons` tables for parsing outcomes and failure causes |
 
@@ -496,7 +512,7 @@ on all five platforms. Financial CSV exports are checked for source text, units
 and original problem rows.
 For salary K notation, pay periods and advertised installments, see the
 [independent salary example adapter](docs/salary-adapter-guide_EN.md). It returns
-data/review tables without changing the six exports or inferring annual income.
+data/review tables without changing the package exports or inferring annual income.
 Salary amounts ending in a bare plus require review; explicit lower-bound wording remains supported.
 
 For a local Windows R shutdown crash caused by `cli`, use

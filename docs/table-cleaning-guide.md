@@ -2,7 +2,7 @@
 
 [English](table-cleaning-guide_EN.md)
 
-从完整仓库根目录运行，需要已安装 cncleanr 0.2.25。
+从完整仓库根目录运行，需要已安装 cncleanr 0.2.26。
 示例函数 `clean_cn_csv()` 位于 `docs/table-cleaning.R`。
 
 ```r

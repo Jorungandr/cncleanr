@@ -29,11 +29,13 @@ cn_stream_config <- function(spec) {
 }
 
 cn_stream_batch <- function(raw,config,id_column=NULL,offset=0) {
-  result <- clean_cn_table(raw,config$spec,id_column,
+  batch_spec <- config$spec
+  batch_spec$unit[config$formats == 'percent_points'] <- '%'
+  result <- cncleanr::clean_cn_table(raw,batch_spec,id_column,
                           chunk_size=max(1L,nrow(raw)),missing=config$missing)
   for (i in seq_len(nrow(config$spec))) {
     format <- config$formats[i]
-    if (format=='native') next
+    if (format!='ratio') next
     field <- config$spec$column[i]
     status_name <- paste0(field,'__status')
     active <- which(result$cleaned[[status_name]]=='parsed')
@@ -41,20 +43,6 @@ cn_stream_batch <- function(raw,config,id_column=NULL,offset=0) {
     monetary <- grepl('元|万|萬|亿|億|百|千|块|塊|人民币|RMB|CNY|¥|￥',compact,ignore.case=TRUE)
     invalid <- active[monetary[active]]
     reason <- rep('Ratio fields cannot contain monetary or magnitude units.',length(invalid))
-    columns <- if(config$spec$parser[i]=='range') c('lower','upper') else 'value'
-    if (format=='percent_points') {
-      scaled <- setdiff(active[!grepl('[%％]',raw[[field]][active])],invalid)
-      underflow <- integer()
-      for (column in columns) {
-        name <- paste0(field,'__',column)
-        value <- result$cleaned[[name]][scaled]
-        converted <- value/100
-        underflow <- union(underflow,scaled[is.finite(value) & value!=0 & converted==0])
-        result$cleaned[[name]][scaled] <- converted
-      }
-      invalid <- c(invalid,underflow)
-      reason <- c(reason,rep('Percentage-point conversion underflows a nonzero value.',length(underflow)))
-    }
     if (length(invalid)) {
       output_columns <- switch(config$spec$parser[i],number='value',
         quantity=c('value','qualifier'),range=c('lower','upper','lower_inclusive','upper_inclusive'))
@@ -66,6 +54,8 @@ cn_stream_batch <- function(raw,config,id_column=NULL,offset=0) {
         field=rep(field,length(invalid)),raw=raw[[field]][invalid],reason=reason,stringsAsFactors=FALSE))
     }
   }
+  result$spec <- config$spec
+  result$summary$unit <- config$spec$unit
   # Business transformations have their own status accounting after core parsing.
   for (i in seq_len(nrow(config$spec))) {
     status <- result$cleaned[[paste0(config$spec$column[i],'__status')]]

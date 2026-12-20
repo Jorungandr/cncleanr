@@ -8,7 +8,7 @@
 
 它不会只截取字符串中遇到的第一个数字。无法完整解释的非缺失值会变成 `NA`，同时产生警告并记录失败原因。
 
-按任务选择函数可查看[六个函数与返回值](#返回值速查)。表格清洗从
+按任务选择函数可查看[函数与返回值](#返回值速查)。表格清洗从
 [CSV 示例](docs/csv-cleaning.md)开始，带 K、计薪周期或“13薪”的字段使用
 [薪资示例](docs/salary-adapter-guide.md)。
 需要按列配置并一次输出清洗表、复核表和质量汇总时，使用
@@ -26,12 +26,12 @@
 install.packages("cncleanr")
 ```
 
-下文示例以 GitHub v0.2.25 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
+下文示例以 GitHub v0.2.26 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
 分别从 0.2.6、0.2.13 和 0.2.19 开始提供，运行这些示例请安装 GitHub 版本：
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.25")
+pak::pak("Jorungandr/cncleanr@v0.2.26")
 ```
 
 ### 开发版本与源码安装
@@ -90,6 +90,21 @@ parse_cn_number(c("3万", "１２．５％"))
 
 0.2.14 修复五千位等超长有效数字配合抵消指数时的误拒绝，并保留舍入临界点的尾数方向。
 补救仅用于超长、极端数值的回退路径，普通数值快速路径不变；见[修复与性能验证](docs/long-decimal.md)。
+
+## 清洗数据框
+
+指定列名即可识别末尾圆括号或方括号中的金额单位和百分号，支持全角括号。未知标签按无表头单位处理。百分比列中，裸数 15 和 15% 都得到 0.15。若原始数值已是比例，请在配置中指定 `unit = ""` 关闭识别。显式单位优先。金额单位冲突的单元格进入复核表。
+
+```r
+library(cncleanr)
+d <- data.frame("收入（万元）" = c("3", "4万元", "2亿元"),
+                "增长率（%）" = c("15", "15%", "暂无"), check.names = FALSE)
+out <- clean_cn_table(d, names(d))
+out$cleaned
+out$review
+out$summary
+stopifnot(identical(out$cleaned[["收入（万元）__value"]], c(30000, 40000, NA)))
+```
 
 ## 企业营收清洗示例
 
@@ -344,6 +359,7 @@ parse_cn_range(c("3万-5万", "3-5万", "10万元以上", "低于2亿"))
 | `parse_cn_quantity()` | 含 `value` 和 `qualifier` 两列的数据框 |
 | `parse_cn_range()` | 含 `lower`、`upper`、`lower_inclusive` 和 `upper_inclusive` 四列的数据框 |
 | `cn_problems()` | 含 `index`、`value` 和 `reason` 三列的数据框；没有问题时返回零行 |
+| `clean_cn_table()` | 清洗指定列，返回原表、解析结果、复核记录、汇总和配置 |
 | `cn_subset()` | 筛选、重排或重复取行后的解析结果，同时更新问题行号 |
 | `cn_summary()` | 含 `counts` 和 `reasons` 两张表的列表，分别汇总解析状态及失败原因 |
 
@@ -449,7 +465,7 @@ bit64 导入类型检查；这些依赖仅用于 CI，不是包的运行时依�
 中英文财报教程和业务教程的 R 代码块也会在五个平台按原文执行，
 财报示例的 CSV 导出会核对原文、单位和问题源行号。
 薪资中的 K、计薪周期和“13薪”可参考[独立薪资示例适配器](docs/salary-adapter-guide.md)。
-它显式返回结果与复核表，不改变六个包函数，不自动折算年收入。
+它显式返回结果与复核表，不改变包函数，不自动折算年收入。
 薪资示例中裸加号结尾的金额会进入复核；明确“以上”的下限表达仍可解析。
 
 Windows 本地开发若在 R 退出时遇到 `cli` 引发的崩溃，可使用
