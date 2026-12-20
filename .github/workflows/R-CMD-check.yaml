@@ -72,7 +72,18 @@ jobs:
       - name: Check executable cleaning example
         shell: Rscript {0}
         run: |
-          pkgload::load_all(".", quiet = TRUE)
+          if (getRversion() >= "4.7.0") {
+            # Exercise native registration through R's installed namespace.
+            lib <- tempfile("cncleanr-examples-")
+            dir.create(lib)
+            status <- system2(file.path(R.home("bin"), "R"),
+              c("CMD", "INSTALL", "--clean", paste0("--library=", shQuote(lib)), "."))
+            if (status != 0L) stop("Example package installation failed")
+            .libPaths(c(lib, .libPaths()))
+            library(cncleanr)
+          } else {
+            pkgload::load_all(".", quiet = TRUE)
+          }
           source("docs/open-data-cleaning.R", encoding = "UTF-8")
           source("docs/batch-stability.R", encoding = "UTF-8")
           source("docs/csv-cleaning.R", encoding = "UTF-8")
