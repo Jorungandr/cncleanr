@@ -26,13 +26,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.2.27. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.3.0. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.27")
+pak::pak("Jorungandr/cncleanr@v0.3.0")
 ```
 
 ### Development version and source installation
@@ -96,6 +96,29 @@ See the [performance closeout](docs/performance-final.md) for 100k/million-row m
 exponent) while retaining tail direction at rounding boundaries. The repair runs
 only in the long, extreme-value fallback; ordinary fast paths are unchanged.
 See the [repair and performance validation](docs/long-decimal.md).
+
+## From import to quality checks
+
+Select fields by name to preserve identifiers. Here the first field uses ten thousand yuan and the second is a range. Use `cn_mutate()` in pipelines with grouped tibbles and keyed data.tables. Failures raise a `cn_parse_error` carrying the review table. With `strict = FALSE` the result includes status columns and one warning.
+
+```r
+library(cncleanr)
+rules <- cn_spec(c("amount", "interval"), c("number", "range"), c("万元", ""))
+sales <- data.frame(id = c("001", "002"), amount = c("3", "4万元"),
+                    interval = c("3-5万", "小于3万"))
+parsed <- cn_mutate(sales, rules)
+stopifnot(identical(parsed$amount__value, c(30000, 40000)))
+path <- tempfile(fileext = ".csv")
+write.csv(sales, path, row.names = FALSE, fileEncoding = "UTF-8")
+batch <- read_cn_table(path, rules, id_column = "id")
+cn_check(batch, min_success = 0.99, min_coverage = 0.95)
+stopifnot(identical(batch$cleaned$id, sales$id))
+unlink(path)
+```
+
+`cn_check()` checks each field. Use `tryCatch(cn_check(batch), cn_quality_error = function(e) e$fields)` to inspect deficient fields. Undefined rates fail enabled checks. Set `missing = list(amount = c("", "withheld"))` to override one field and retain defaults elsewhere.
+
+Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For percent headers specify `unit = ""` for stored fractions like 0.15 or `unit = "%"` for points like 15. Excel display formatting can be lost. Store identifiers as text. Import loads the whole table into memory. See the [streaming guide](docs/stream-cleaning-guide_EN.md) for large files.
 
 ## Cleaning a data frame
 
@@ -406,6 +429,10 @@ Every parser preserves input order and returns one result for each input. Proble
 | `parse_cn_quantity()` | A data frame with `value` and `qualifier` columns |
 | `parse_cn_range()` | A data frame with `lower`, `upper`, `lower_inclusive`, and `upper_inclusive` columns |
 | `cn_problems()` | A data frame with `index`, `value`, and `reason` columns; zero rows when there are no problems |
+| `cn_spec()` | Build reusable column rules |
+| `cn_mutate()` | Append parsed columns in a pipeline |
+| `read_cn_table()` | Import and clean CSV, TSV, XLS or XLSX |
+| `cn_check()` | Check per-field success and coverage thresholds |
 | `cn_audit()` | Audit cleaned tables and rank failure reasons and frequent failed values |
 | `clean_cn_table()` | Clean selected columns and return data, review records, counts and resolved settings |
 | `cn_subset()` | A selected, reordered or repeated parser result with remapped problem indices |

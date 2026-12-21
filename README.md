@@ -26,12 +26,12 @@
 install.packages("cncleanr")
 ```
 
-下文示例以 GitHub v0.2.27 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
+下文示例以 GitHub v0.3.0 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
 分别从 0.2.6、0.2.13 和 0.2.19 开始提供，运行这些示例请安装 GitHub 版本：
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.27")
+pak::pak("Jorungandr/cncleanr@v0.3.0")
 ```
 
 ### 开发版本与源码安装
@@ -90,6 +90,29 @@ parse_cn_number(c("3万", "１２．５％"))
 
 0.2.14 修复五千位等超长有效数字配合抵消指数时的误拒绝，并保留舍入临界点的尾数方向。
 补救仅用于超长、极端数值的回退路径，普通数值快速路径不变；见[修复与性能验证](docs/long-decimal.md)。
+
+## 从导入到质量检查
+
+用列名选择字段，编号等原始列会保留。下面两列分别按万元和区间解析。使用 `cn_mutate()` 可以在管道中追加结果，支持分组 tibble 和带键的 data.table。默认遇到失败会抛出带复核表的 `cn_parse_error`，设置 `strict = FALSE` 可保留状态列并汇总警告。
+
+```r
+library(cncleanr)
+rules <- cn_spec(c("amount", "interval"), c("number", "range"), c("万元", ""))
+sales <- data.frame(id = c("001", "002"), amount = c("3", "4万元"),
+                    interval = c("3-5万", "小于3万"))
+parsed <- cn_mutate(sales, rules)
+stopifnot(identical(parsed$amount__value, c(30000, 40000)))
+path <- tempfile(fileext = ".csv")
+write.csv(sales, path, row.names = FALSE, fileEncoding = "UTF-8")
+batch <- read_cn_table(path, rules, id_column = "id")
+cn_check(batch, min_success = 0.99, min_coverage = 0.95)
+stopifnot(identical(batch$cleaned$id, sales$id))
+unlink(path)
+```
+
+`cn_check()` 会检查每一列，失败时可用 `tryCatch(cn_check(batch), cn_quality_error = function(e) e$fields)` 取得不达标的列。启用的指标缺少分母时会判为不达标。按列指定缺失值可用 `missing = list(amount = c("", "保密"))`，其余列沿用默认值。
+
+Excel 需安装 readxl，使用 `read_cn_table("sales.xlsx", rules, sheet = 1)`。表头带百分号时，单元格存储为 0.15 用 `unit = ""`，存储为 15 用 `unit = "%"`。Excel 显示格式可能丢失，编号应在源文件中存成文本。文件入口整表载入内存，大文件见[流式教程](docs/stream-cleaning-guide.md)。
 
 ## 清洗数据框
 
@@ -372,6 +395,10 @@ parse_cn_range(c("3万-5万", "3-5万", "10万元以上", "低于2亿"))
 | `parse_cn_quantity()` | 含 `value` 和 `qualifier` 两列的数据框 |
 | `parse_cn_range()` | 含 `lower`、`upper`、`lower_inclusive` 和 `upper_inclusive` 四列的数据框 |
 | `cn_problems()` | 含 `index`、`value` 和 `reason` 三列的数据框；没有问题时返回零行 |
+| `cn_spec()` | 构建可复用的列配置 |
+| `cn_mutate()` | 在数据框管道中追加解析列 |
+| `read_cn_table()` | 导入并清洗 CSV、TSV、XLS 或 XLSX |
+| `cn_check()` | 逐列检查解析成功率和覆盖率 |
 | `cn_audit()` | 汇总清洗质量，按失败原因和各列高频异常值排序 |
 | `clean_cn_table()` | 清洗指定列，返回原表、解析结果、复核记录、汇总和配置 |
 | `cn_subset()` | 筛选、重排或重复取行后的解析结果，同时更新问题行号 |

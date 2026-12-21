@@ -21,7 +21,7 @@ jobs:
             r: release
             manual: true
             check-args: 'c("--as-cran")'
-            extra-packages: "any::rcmdcheck any::haven any::units any::bit64"
+            extra-packages: "any::rcmdcheck any::haven any::units any::bit64 any::dplyr any::readr any::tibble any::data.table any::readxl"
             extended-audits: true
           - os: ubuntu-latest
             r: devel
@@ -112,7 +112,7 @@ jobs:
           for (package in c("haven", "units", "bit64"))
             stopifnot(requireNamespace(package, quietly = TRUE))
           scripts <- c("docs/system-audit.R", "docs/import-types-audit.R",
-                       "docs/business-boundary-audit.R")
+                       "docs/business-boundary-audit.R", "docs/ecosystem-audit.R")
           for (script in scripts) {
             status <- system2(file.path(R.home("bin"), "Rscript"),
               c(shQuote(script), shQuote(lib), shQuote(.libPaths()[1L])))

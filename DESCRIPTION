@@ -1,6 +1,6 @@
 Package: cncleanr
 Title: Parse Compact Numbers in Chinese Data
-Version: 0.2.27
+Version: 0.3.0
 Authors@R: 
     person("Haotian", "Liu", , "wyvern06@163.com",
            role = c("aut", "cre", "cph"))
@@ -8,7 +8,8 @@ Description: Parses compact numeric values, qualified quantities, and ranges
     commonly found in Chinese tables and spreadsheets. It handles Chinese
     magnitude suffixes, currencies, percentages, full-width characters,
     financial negatives, and configurable missing-value markers while
-    reporting values that cannot be parsed safely.
+    reporting values that cannot be parsed safely. Import and clean selected
+    columns, audit failures and enforce column quality thresholds.
 License: MIT + file LICENSE
 URL: https://github.com/Jorungandr/cncleanr
 BugReports: https://github.com/Jorungandr/cncleanr/issues
@@ -17,6 +18,8 @@ NeedsCompilation: yes
 Language: en-US
 Roxygen: list(markdown = TRUE)
 Suggests:
+    data.table,
+    readxl,
     spelling,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

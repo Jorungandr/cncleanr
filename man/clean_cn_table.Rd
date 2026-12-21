@@ -14,7 +14,8 @@ clean_cn_table(
 }
 \arguments{
 \item{raw}{A data frame. Selected columns accept plain numeric, character
-and factor vectors. Unselected columns are retained.}
+and factor vectors, haven labelled data and all-missing logical columns.
+Unselected columns are retained.}
 
 \item{spec}{A character vector of column names or a data frame with character
 columns \code{column}, optional \code{parser} (number, quantity or range)
@@ -30,7 +31,8 @@ percentages are already scaled. Monetary or magnitude tokens need review.}
 
 \item{chunk_size}{Positive integer giving rows per parser call.}
 
-\item{missing}{Optional list of character missing markers in specification order.}
+\item{missing}{Optional list of character missing markers in specification order,
+or a named list overriding only selected fields.}
 }
 \value{
 A list with the original and derived columns in \code{cleaned},

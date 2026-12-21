@@ -1,3 +1,12 @@
+# cncleanr 0.3.0
+
+* Adds cn_spec(), cn_mutate(), read_cn_table() and cn_check() for reusable
+  rules, pipelines, text and Excel imports and per-field quality checks.
+* Supports named missing markers, labelled input and empty logical columns.
+* Reduces repeated counting and percentage processing in clean_cn_table().
+* Adds installed integration checks for grouped tibbles, keyed data.tables,
+  CSV and both Excel formats.
+
 # cncleanr 0.2.27
 
 * Adds cn_audit() for field-level and overall quality rates, ranked failure

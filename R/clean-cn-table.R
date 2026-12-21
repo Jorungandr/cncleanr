@@ -1,7 +1,8 @@
 #' Clean selected columns of a data frame
 #'
 #' @param raw A data frame. Selected columns accept plain numeric, character
-#'   and factor vectors. Unselected columns are retained.
+#'   and factor vectors, haven labelled data and all-missing logical columns.
+#'   Unselected columns are retained.
 #' @param spec A character vector of column names or a data frame with character
 #'   columns \code{column}, optional \code{parser} (number, quantity or range)
 #'   and optional \code{unit}. The default parser is number. The default unit
@@ -13,7 +14,8 @@
 #'   percentages are already scaled. Monetary or magnitude tokens need review.
 #' @param id_column Optional name of a column to copy into review records.
 #' @param chunk_size Positive integer giving rows per parser call.
-#' @param missing Optional list of character missing markers in specification order.
+#' @param missing Optional list of character missing markers in specification order,
+#'   or a named list overriding only selected fields.
 #' @return A list with the original and derived columns in \code{cleaned},
 #'   problem rows in \code{review}, counts in \code{summary} and \code{reasons},
 #'   and the resolved configuration in \code{spec}. Source rows start at one.
@@ -35,7 +37,7 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
   spec <- as.data.frame(spec)
   if (!"parser" %in% names(spec)) spec$parser <- rep("number", nrow(spec))
   if (!"unit" %in% names(spec)) spec$unit <- rep("auto", nrow(spec))
-  if (!is.data.frame(spec) || !setequal(names(spec),c('column','parser','unit')) ||
+  if (!setequal(names(spec),c('column','parser','unit')) ||
       ncol(spec)!=3L || nrow(spec)==0L ||
       any(!vapply(spec,function(column) is.character(column) && is.null(dim(column)),logical(1))) || anyNA(spec))
     stop('`spec` needs character columns column, parser and unit.',call.=FALSE)
@@ -59,7 +61,8 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
     stop(paste0('ID column is missing: ',id_column),call.=FALSE)
   for (field in unique(c(spec$column, id_column))) {
     x <- raw[[field]]
-    if (!is.null(dim(x)) || !(is.factor(x) || (!is.object(x) &&
+    if (!is.null(dim(x)) || !(is.factor(x) || inherits(x, "haven_labelled") ||
+        (is.logical(x) && !is.object(x) && all(is.na(x))) || (!is.object(x) &&
         (is.character(x) || is.integer(x) || is.double(x)))))
       stop("Unsupported column type for ", field, call. = FALSE)
   }
@@ -70,8 +73,15 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
   units[percent] <- ""
   parsers <- lapply(spec$parser, function(kind) switch(kind,
     number = parse_cn_number, quantity = parse_cn_quantity, range = parse_cn_range))
-  if (is.null(missing))
-    missing <- rep(list(eval(formals(parse_cn_number)$na)),nrow(spec))
+  defaults <- eval(formals(parse_cn_number)$na)
+  if (is.null(missing)) missing <- rep(list(defaults), nrow(spec))
+  if (is.list(missing) && !is.null(names(missing))) {
+    if (anyDuplicated(names(missing)) || !all(names(missing) %in% spec$column))
+      stop("Named missing markers must match selected columns uniquely.", call. = FALSE)
+    markers <- rep(list(defaults), nrow(spec))
+    markers[match(names(missing), spec$column)] <- unname(missing)
+    missing <- markers
+  }
   if (!is.list(missing) || length(missing)!=nrow(spec) ||
       any(!vapply(missing,function(x) is.character(x) && is.null(dim(x)),logical(1))))
     stop('`missing` must contain one character marker vector per configured column.',call.=FALSE)
@@ -96,6 +106,8 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
   starts <- if(size) seq.int(1L,size,by=chunk_size) else integer()
   for (i in seq_len(nrow(spec))) {
     field <- spec$column[i]
+    input <- prepare_cn_parse_input(raw[[field]])
+    if (is.logical(input)) input <- rep(NA_character_, size)
     values <- lapply(templates[[i]],function(column) {
       result <- vector(typeof(column),size)
       result[] <- NA
@@ -105,13 +117,12 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
     reason_counts <- stats::setNames(numeric(),character())
     for (start in starts) {
       rows <- seq.int(start,min(size,as.double(start)+chunk_size-1))
-      parsed <- suppressWarnings(parsers[[i]](raw[[field]][rows],
+      parsed <- suppressWarnings(parsers[[i]](input[rows],
         unit=if(units[i]=='') NULL else units[i],na=missing[[i]]))
       problems <- cn_problems(parsed)
-      report <- cn_summary(parsed)
       frame <- if(is.data.frame(parsed)) parsed else data.frame(value=as.numeric(parsed))
       for (column in names(values)) values[[column]][rows] <- frame[[column]]
-      status[rows] <- ifelse(is.na(frame[[1L]]),'missing','parsed')
+      status[rows[!is.na(frame[[1L]])]] <- "parsed"
       if (nrow(problems)) {
         source_rows <- rows[problems$index]
         status[source_rows] <- 'needs_review'
@@ -119,13 +130,14 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
         review_parts[[length(review_parts)+1L]] <- data.frame(source_row=source_rows,
           id=ids,field=rep(field,length(source_rows)),raw=as.character(raw[[field]][source_rows]),
           reason=problems$reason,stringsAsFactors=FALSE)
+        keys <- unique(problems$reason)
+        reason_counts[setdiff(keys, names(reason_counts))] <- 0
+        reason_counts[keys] <- reason_counts[keys] + tabulate(match(problems$reason, keys))
       }
-      summary[i,c('total','parsed','missing','failed')] <-
-        summary[i,c('total','parsed','missing','failed')] + report$counts
-      keys <- report$reasons$reason
-      reason_counts[setdiff(keys,names(reason_counts))] <- 0
-      reason_counts[keys] <- reason_counts[keys] + report$reasons$count
     }
+    summary[i, c("total", "parsed", "missing", "failed")] <-
+      list(as.double(size), as.double(sum(status == "parsed")),
+           as.double(sum(status == "missing")), as.double(sum(status == "needs_review")))
     for (column in names(values)) cleaned[[paste0(field,'__',column)]] <- values[[column]]
     cleaned[[paste0(field,'__status')]] <- status
     reason_parts[[i]] <- data.frame(field=rep(field,length(reason_counts)),
@@ -164,13 +176,20 @@ cn_table_percent <- function(result, raw, spec, i, id_column) {
   status <- paste0(field, "__status")
   active <- which(result$cleaned[[status]] == "parsed")
   x <- raw[[field]]
-  text <- if (is.numeric(x)) rep("", length(active)) else as.character(x[active])
-  text <- gsub("[\\h\\v]", "", text, perl = TRUE)
-  magnitude <- grepl("\u5143|\u4e07|\u842c|\u4ebf|\u5104|\u767e|\u5343|\u5757|\u584a|\u4eba\u6c11\u5e01|RMB|CNY|\u00a5|\uffe5",
-                     text, ignore.case = TRUE)
-  invalid <- active[magnitude]
+  rows <- active
+  invalid <- integer()
+  if (!is.numeric(x) && length(active)) {
+    original <- as.character(x[active])
+    text <- unique(original)
+    index <- match(original, text)
+    text <- gsub("[\\h\\v]", "", text, perl = TRUE)
+    magnitude <- grepl("\u5143|\u4e07|\u842c|\u4ebf|\u5104|\u767e|\u5343|\u5757|\u584a|\u4eba\u6c11\u5e01|RMB|CNY|\u00a5|\uffe5",
+                       text, ignore.case = TRUE)
+    invalid <- active[magnitude[index]]
+    explicit <- grepl("[%\uff05]", text)
+    rows <- active[!(magnitude | explicit)[index]]
+  }
   reason <- rep("Ratio fields cannot contain monetary or magnitude units.", length(invalid))
-  rows <- active[!magnitude & !grepl("[%\uff05]", text)]
   columns <- if (spec$parser[i] == "range") c("lower", "upper") else "value"
   underflow <- integer()
   for (column in columns) {

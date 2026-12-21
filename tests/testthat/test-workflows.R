@@ -1,0 +1,65 @@
+test_that("column specifications are explicit and reusable", {
+  expect_identical(cn_spec(c("a","b"))$parser, rep("number",2))
+  expect_error(cn_spec(c("a","a")), "unique")
+  expect_error(cn_spec("a", c("number", "range")), "parser")
+  expect_error(cn_spec("a", "date"), "number")
+  expect_error(cn_spec("a", unit = "unknown"), "unit")
+  x <- data.frame(a = c("skip","2"), b = c(NA_character_, "3"), z = c(NA, NA))
+  result <- clean_cn_table(x, names(x), missing = list(a = "skip"))
+  expect_equal(result$summary$missing, c(1,1,2))
+  expect_identical(result$cleaned$z, x$z)
+  expect_error(clean_cn_table(x, "a", missing = list(b = "skip")), "missing")
+  expect_error(clean_cn_table(data.frame(a = TRUE), "a"), "type")
+})
+
+test_that("pipe failures carry review data without modifying input", {
+  x <- data.frame(a = c("bad","2"), b = c("1-2","3-4"))
+  spec <- cn_spec(names(x), c("number","range"))
+  e <- tryCatch(cn_mutate(x, spec), cn_parse_error = identity)
+  expect_identical(e$review, clean_cn_table(x,spec)$review)
+  expect_warning(y <- cn_mutate(x, spec, strict = FALSE), "1 field")
+  expect_equal(y$b__upper, c(2,4))
+  expect_identical(names(x), c("a","b"))
+  expect_false(".source_row" %in% names(y))
+  expect_error(cn_mutate(y, spec), "conflict")
+  expect_error(cn_mutate(x, spec, strict = NA), "strict")
+})
+
+test_that("quality checks use per-field rates and handle empty denominators", {
+  x <- clean_cn_table(data.frame(a = c("2","bad"), b = c("2", NA)), c("a","b"))
+  expect_identical(cn_check(x, .5, .5), x)
+  e <- tryCatch(cn_check(x, .51), cn_quality_error = identity)
+  expect_identical(e$fields$field, "a")
+  expect_error(cn_check(x, .5, .6), class = "cn_quality_error")
+  expect_error(cn_check(x, NA_real_), "Thresholds")
+  expect_error(cn_check(x, 1.01), "Thresholds")
+  empty <- clean_cn_table(data.frame(x = character()), "x")
+  expect_error(cn_check(empty), class = "cn_quality_error")
+  expect_identical(cn_check(empty, 0), empty)
+})
+
+test_that("text import preserves identifiers, missing markers and logical records", {
+  for (ext in c("csv","tsv")) {
+    path <- tempfile(fileext = paste0(".", ext))
+    sep <- if (ext == "csv") "," else "\t"
+    raw <- data.frame(id = c("001","002"), a = c("NA", "bad\ntext"))
+    utils::write.table(raw, path, sep = sep, row.names = FALSE)
+    x <- read_cn_table(path, "a", "id", missing = list(a = "NA"))
+    expect_identical(x$cleaned$id, raw$id)
+    expect_identical(x$review$raw, raw$a[2])
+    expect_equal(x$summary$missing, 1)
+    expect_error(read_cn_table(path, "a", sheet = 1), "sheet")
+    writeLines(c("a", '"unterminated'), path)
+    expect_error(read_cn_table(path, "a"), "unterminated")
+    unlink(path)
+  }
+})
+
+test_that("percentage optimization handles unique and repeated fields", {
+  d <- data.frame(a = rep(c("15", "15%", "bad", "R M B15", NA), 300))
+  rules <- cn_spec("a", unit = "%")
+  x <- clean_cn_table(d, rules, chunk_size = 113)
+  expect_identical(x, clean_cn_table(d, rules))
+  expect_equal(x$cleaned$a__value, rep(c(.15,.15,NA,NA,NA),300))
+  expect_equal(cn_audit(x)$overall$failed, 600)
+})
