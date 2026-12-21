@@ -16,7 +16,8 @@ sales <- data.frame(id = sprintf("%03d", 1:4), amount = c("3", "4", "待查", "5
 write.csv(sales, input, row.names = FALSE, fileEncoding = "UTF-8")
 rules <- cn_spec("amount", unit = "万元")
 job <- clean_cn_csv_stream(input, rules, target, id_column = "id",
-                           chunk_size = 2, max_chunks = 1)
+                           chunk_size = 2, max_chunks = 1, compress = TRUE,
+                           progress = function(e) message(e$stage, " ", e$rows))
 stopifnot(job$status == "paused", job$rows == 2)
 ```
 
@@ -28,8 +29,11 @@ Resume checks identity and scans to the committed boundary. Verify the lock owne
 
 ```{r}
 job <- clean_cn_csv_stream(input, rules, target, id_column = "id",
-                           chunk_size = 2, resume = TRUE)
+                           chunk_size = 2, resume = TRUE, compress = TRUE)
 job$summary
+cn_check(job, min_success = c(amount = .75))
+cn_audit(job)$overall
+cn_stream_verify(target, deep = TRUE)
 stopifnot(job$rows == 4, job$summary$failed == 1, cn_stream_verify(target))
 ```
 

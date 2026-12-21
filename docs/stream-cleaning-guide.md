@@ -2,7 +2,7 @@
 
 [English](stream-cleaning-guide_EN.md)
 
-R 示例需安装 cncleanr 0.3.1。命令行脚本从仓库根目录运行。
+R 示例需安装 cncleanr 0.3.3。命令行脚本从仓库根目录运行。
 
 ```r
 library(cncleanr)
@@ -103,3 +103,22 @@ Rscript docs/stream-cleaning-cli.R input.csv config.rds output-directory --resum
 进程被强制结束时，先核对 owner.txt，确认对应进程已结束后清理遗留锁，再恢复。
 遇到输入或配置变化时，使用新的输出路径运行。完整来源与资源测量见
 [阶段验收记录](stream-phase-validation-2026-11-15.md)。
+
+
+## 逐列验收与进度 · Quality and progress
+
+可直接检查已完成任务。未指定的列使用 .default，省略 .default 则成功率门槛为 1、覆盖率门槛为 0。暂停任务不能按最终结果验收。任务摘要不含高频文本和原始复核行，完整明细见 review.csv。
+
+Check completed jobs directly. Omitted fields inherit .default or the argument defaults. Paused jobs cannot pass final checks. Manifest audits omit frequent texts and raw review rows. See review.csv for individual failures.
+
+```r
+report <- cn_audit(manifest)
+stopifnot(report$overall$review_records == 2)
+cn_check(manifest, min_success = c(.default = .5, amount = .6))
+cn_stream_verify(output_dir, deep = TRUE)
+walk_cn_stream(output_dir, function(batch, i) print(cn_audit(batch)$overall))
+```
+
+`progress = function(event) message(event$stage, " ", event$rows)` 在检查点提交后及导出前运行。回调抛错后可用相同配置续跑。`compress = TRUE` 可压缩 RDS 分块，默认关闭。旧版完成目录可重新收集规则，未完成任务请在原版本续跑。
+
+Progress callbacks run after each committed checkpoint and before export. Callback errors leave a resumable job. Compression applies to RDS batches only. Use the original package version to resume older partial jobs.

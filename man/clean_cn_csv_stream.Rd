@@ -12,7 +12,10 @@ clean_cn_csv_stream(
   chunk_size = 10000L,
   encoding = "UTF-8",
   resume = FALSE,
-  max_chunks = Inf
+  max_chunks = Inf,
+  missing = NULL,
+  progress = NULL,
+  compress = FALSE
 )
 }
 \arguments{
@@ -35,6 +38,14 @@ scale bare values by 0.01. Both reject monetary and magnitude tokens.}
 \item{resume}{Verify and resume a partial job or verify a completed one.}
 
 \item{max_chunks}{Maximum new batches in this call. Defaults to unlimited.}
+
+\item{missing}{Optional markers as in \code{\link[=cn_spec]{cn_spec()}}. Supply them once.}
+
+\item{progress}{Optional function receiving a list of stage, rows and chunks.
+Parsing events follow committed checkpoints. Callback errors release the lock.}
+
+\item{compress}{Use gzip compression for batch RDS files to trade CPU for
+reduced disk use. The default is FALSE. Resume with the same setting.}
 }
 \value{
 Invisibly a list with status, rows, summary and reasons. Completed

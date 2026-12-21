@@ -315,7 +315,10 @@ static SEXP decimal_boundary(SEXP text)
     return R_NilValue;
 }
 
+extern SEXP cn_csv_block(SEXP, SEXP, SEXP);
+
 static const R_CallMethodDef methods[] = {
+    {"csv_block", (DL_FUNC) &cn_csv_block, 3},
     {"simple_numbers", (DL_FUNC) &simple_numbers, 2},
     {"normalize_characters", (DL_FUNC) &normalize_characters, 2},
     {"decimal_boundary", (DL_FUNC) &decimal_boundary, 1},

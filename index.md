@@ -8,7 +8,7 @@ Parse compact Chinese numbers, quantities and ranges in R. Keep source text, int
 
 ```r
 # install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.1")
+pak::pak("Jorungandr/cncleanr@v0.3.3")
 library(cncleanr)
 
 parse_cn_number(c("3万", "1.5亿", "15%"))

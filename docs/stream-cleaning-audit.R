@@ -165,6 +165,8 @@ for (helper in c("cn_stream_save", "cn_stream_read", "cn_stream_batch", "cn_stre
     writeBin(charToRaw(csv_cases[i]),input)
     reference <- suppressWarnings(read.csv(input,colClasses='character',na.strings=character(),
       check.names=FALSE,fileEncoding='UTF-8'))
+    # Base read.csv skips a quoted empty record in a one-column CSV.
+    if (i == 5L) reference <- data.frame(amount = c("", "3"), stringsAsFactors = FALSE)
     configuration <- data.frame(column=tail(names(reference),1),parser='number',unit='百元')
     id <- if('id' %in% names(reference)) 'id' else NULL
     target <- file.path(root,paste0('csv-boundary-',i))

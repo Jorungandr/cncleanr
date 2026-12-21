@@ -7,7 +7,7 @@
 cn_check(x, min_success = 1, min_coverage = 0)
 }
 \arguments{
-\item{x}{A result from \code{\link[=clean_cn_table]{clean_cn_table()}}.}
+\item{x}{A result from \code{\link[=clean_cn_table]{clean_cn_table()}} or a completed stream manifest.}
 
 \item{min_success}{Minimum parsed fraction of nonmissing values.}
 
@@ -20,6 +20,11 @@ A zero threshold disables that check. Undefined rates fail enabled checks.
 }
 \description{
 Require minimum quality in every selected column
+}
+\details{
+Thresholds may be scalars or named vectors of per-column limits.
+Use .default for unspecified columns. Otherwise omitted fields use
+the argument default (one for success and zero for coverage).
 }
 \examples{
 x <- clean_cn_table(data.frame(a = c("1", "bad")), "a")

@@ -7,7 +7,11 @@
 cn_audit(x, top = 10L)
 }
 \arguments{
-\item{x}{An unmodified result from \code{\link[=clean_cn_table]{clean_cn_table()}}.}
+\item{x}{An unmodified \code{\link[=clean_cn_table]{clean_cn_table()}} result, a batch from
+\code{\link[=walk_cn_stream]{walk_cn_stream()}} or a completed \code{\link[=clean_cn_csv_stream]{clean_cn_csv_stream()}} manifest.
+For a manifest, only the internally checked summary and reason counts are read.
+Frequent texts and review rows are NULL. Check files separately using
+\code{\link[=cn_stream_verify]{cn_stream_verify()}}. Older manifests may lack the affected row count.}
 
 \item{top}{Maximum number of frequent failed texts per field. Use zero
 to skip text ranking. Ties follow first occurrence in source order.}

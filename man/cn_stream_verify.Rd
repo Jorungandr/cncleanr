@@ -6,16 +6,20 @@
 \usage{
 cn_stream_verify(
   directory,
-  manifest = readRDS(file.path(directory, "manifest.rds"))
+  manifest = readRDS(file.path(directory, "manifest.rds")),
+  deep = FALSE
 )
 }
 \arguments{
 \item{directory}{Trusted local output directory.}
 
 \item{manifest}{Completed job object, read from disk by default.}
+
+\item{deep}{Also validate each batch and its global record positions
+and aggregate counts, using one batch at a time.}
 }
 \value{
-Invisibly TRUE if all listed files match their checksums.
+Invisibly TRUE if the metadata and listed files pass verification.
 }
 \description{
 Verify a completed streaming job

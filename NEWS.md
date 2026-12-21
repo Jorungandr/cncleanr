@@ -1,3 +1,22 @@
+# cncleanr 0.3.3
+
+## Correctness and replay
+
+* Validate CSV and TSV quote placement and field counts before decoding rows.
+  Record numbers include the header. Reimport suspect files from the originals.
+* Share formats and missing markers across readers, pipelines and streaming.
+  Recover stored rules when collecting older completed jobs.
+* Audit global batch positions, value/status consistency and interval bounds.
+
+## Streaming and quality
+
+* Check completed manifests directly. Named limits support per-field overrides
+  and a .default value. Failure conditions include limits and failed metrics.
+* Track affected records, optionally compress RDS chunks, report progress at
+  checkpoints and verify persisted metadata and aggregate counts. Deep
+  verification visits batches individually. Resume older partial runs with
+  their original package version.
+
 # cncleanr 0.3.1
 
 * Adds installed streaming CSV cleaning, output verification, batch callbacks

@@ -28,12 +28,12 @@
 install.packages("cncleanr")
 ```
 
-下文示例以 GitHub v0.3.1 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
+下文示例以 GitHub v0.3.3 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
 分别从 0.2.6、0.2.13 和 0.2.19 开始提供，运行这些示例请安装 GitHub 版本：
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.1")
+pak::pak("Jorungandr/cncleanr@v0.3.3")
 ```
 
 ### 开发版本与源码安装
@@ -118,7 +118,7 @@ Excel 需安装 readxl，使用 `read_cn_table("sales.xlsx", rules, sheet = 1)`�
 
 ## 大文件流式清洗
 
-安装 0.3.1 后可直接运行。只需统计时读取 `job$summary`。使用 `walk_cn_stream()` 逐批处理，`collect_cn_stream()` 会将全部结果放入内存。恢复任务时沿用原路径、包版本和配置，并设置 `resume = TRUE`。详见[断点恢复教程](https://jorungandr.github.io/cncleanr/articles/streaming.html)。
+安装 0.3.3 后可直接运行。只需统计时读取 `job$summary`。使用 `walk_cn_stream()` 逐批处理，`collect_cn_stream()` 会将全部结果放入内存。恢复任务时沿用原路径、包版本和配置，并设置 `resume = TRUE`。详见[断点恢复教程](https://jorungandr.github.io/cncleanr/articles/streaming.html)。
 
 ```r
 library(cncleanr)
@@ -130,6 +130,23 @@ stopifnot(job$rows == 2, cn_stream_verify(target))
 walk_cn_stream(target, function(batch, i) print(sum(batch$cleaned$amount__value)))
 unlink(c(input, target), recursive = TRUE)
 ```
+
+### 复用规则与检查质量
+
+把格式和缺失标记写入同一个配置。整表、文件、管道、流式处理以及收集后的 `spec` 都能复用。百分数模式将 15 和 15% 都转成 0.15，比例模式保留裸数值。一个字段的缺失标记只指定一次。
+
+```r
+rules <- cn_spec(c("growth", "share"),
+                 format = c("percent_points", "ratio"),
+                 missing = list(growth = "withheld"))
+d <- data.frame(growth = c("15", "withheld"), share = c("0.3", "25%"))
+x <- clean_cn_table(d, rules)
+cn_check(x, min_success = 1, min_coverage = c(.default = 1, growth = .5))
+stopifnot(identical(x$cleaned$growth__value, c(.15, NA)),
+          identical(clean_cn_table(d, x$spec), x))
+```
+
+`cn_check(job)` 直接检查完成任务的汇总。用 `cn_stream_verify(target, deep = TRUE)` 逐批检查全局行号和计数。设置 `compress = TRUE` 压缩分块，续跑时保持相同设置。CSV、TSV 中的非法引号和字段数量将触发包含记录号、字段号的错误，表头为第 1 条逻辑记录。旧版用过不规范引号的文件建议从原始文件重新导入。
 
 ## 清洗数据框
 

@@ -43,30 +43,37 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
     if (!is.character(encoding) || length(encoding) != 1L || is.na(encoding) ||
         !nzchar(encoding) || !is.null(dim(encoding)))
       stop("Supply a file encoding.", call. = FALSE)
-    cn_check_quotes(path)
-    raw <- withCallingHandlers(
-      utils::read.csv(path, sep = if (ext == "csv") "," else "\t", fileEncoding = encoding,
-                      colClasses = "character", na.strings = character(), fill = FALSE,
-                      check.names = FALSE),
-      warning = function(w) {
-        if (grepl("incomplete final line", conditionMessage(w), fixed = TRUE))
-          invokeRestart("muffleWarning")
-        stop(conditionMessage(w), call. = FALSE)
-      })
-    if (.row_names_info(raw, 1L) > 0L)
-      stop("Unexpected extra field in input.", call. = FALSE)
+    records <- cn_check_quotes(path, if (ext == "csv") "," else "\t", encoding)
+    connection <- file(path, "rt", encoding = encoding)
+    on.exit(close(connection))
+    raw <- cn_stream_read(connection, 0L, sep = if (ext == "csv") "," else "\t")
+    if (nrow(raw) != records - 1)
+      stop("The decoded record count differs from the validated file.", call. = FALSE)
   }
   clean_cn_table(raw, spec, id_column, chunk_size, missing)
 }
 
-cn_check_quotes <- function(input) {
-  connection <- file(input,'rb')
+cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8") {
+  # Decode other encodings before scanning so multibyte code units cannot
+  # be mistaken for quotes or delimiters.
+  bytes_mode <- encoding %in% c("UTF-8", "UTF-8-BOM", "GB18030", "latin1")
+  connection <- if (bytes_mode) file(input, "rb") else file(input, "rt", encoding = encoding)
   on.exit(close(connection))
-  parity <- 0
+  state <- c(0, 1, 1, 0, 0)
+  delimiter <- charToRaw(sep)
+  first <- TRUE
   repeat {
-    bytes <- readBin(connection,'raw',n=1048576L)
-    if (!length(bytes)) break
-    parity <- (parity+sum(bytes==as.raw(34)))%%2
+    if (bytes_mode) {
+      block <- readBin(connection, "raw", n = 1048576L)
+    } else {
+      lines <- readLines(connection, n = 1024L, warn = FALSE)
+      block <- if (length(lines)) charToRaw(paste0(paste(lines, collapse = "\n"), "\n")) else raw()
+    }
+    if (first && identical(block[seq_len(min(3L, length(block)))],
+                           as.raw(c(239, 187, 191)))) block <- block[-(1:3)]
+    first <- FALSE
+    state <- .Call(C_csv_block, block, delimiter, state)
+    if (!length(block)) break
   }
-  if (parity!=0) stop('CSV contains an unterminated quoted field.',call.=FALSE)
+  invisible(state[2L] - 1)
 }

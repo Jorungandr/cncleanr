@@ -30,22 +30,7 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
     is.null(dim(x)) && !is.na(x) && nzchar(x)
   if (!is.data.frame(raw)) stop("Expected a data frame.", call. = FALSE)
   raw <- as.data.frame(raw)
-  if (is.character(spec) && is.null(dim(spec)))
-    spec <- data.frame(column = spec, stringsAsFactors = FALSE)
-  if (!is.data.frame(spec) || !"column" %in% names(spec) || anyDuplicated(names(spec)))
-    stop("Supply column names or a specification with a column field.", call. = FALSE)
-  spec <- as.data.frame(spec)
-  if (!"parser" %in% names(spec)) spec$parser <- rep("number", nrow(spec))
-  if (!"unit" %in% names(spec)) spec$unit <- rep("auto", nrow(spec))
-  if (!setequal(names(spec),c('column','parser','unit')) ||
-      ncol(spec)!=3L || nrow(spec)==0L ||
-      any(!vapply(spec,function(column) is.character(column) && is.null(dim(column)),logical(1))) || anyNA(spec))
-    stop('`spec` needs character columns column, parser and unit.',call.=FALSE)
-  spec <- spec[,c('column','parser','unit'),drop=FALSE]
-  rownames(spec) <- NULL
-  if (any(!nzchar(spec$column)) || anyDuplicated(spec$column) ||
-      any(!spec$parser %in% c('number','quantity','range')))
-    stop('Configured columns must be unique and parsers must be number/quantity/range.',call.=FALSE)
+  spec <- cn_rules(spec, missing)
   if (!is.null(id_column) && !scalar_text(id_column))
     stop('`id_column` must be NULL or one column name.',call.=FALSE)
   if (!is.numeric(chunk_size) || is.object(chunk_size) || length(chunk_size)!=1L ||
@@ -66,25 +51,13 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
         (is.character(x) || is.integer(x) || is.double(x)))))
       stop("Unsupported column type for ", field, call. = FALSE)
   }
-  auto <- spec$unit == "auto"
-  spec$unit[auto] <- vapply(spec$column[auto], cn_table_unit, character(1))
-  percent <- spec$unit == "%"
+  formats <- if ("format" %in% names(spec)) spec$format else rep("native", nrow(spec))
+  percent <- spec$unit == "%" | formats != "native"
   units <- spec$unit
   units[percent] <- ""
   parsers <- lapply(spec$parser, function(kind) switch(kind,
     number = parse_cn_number, quantity = parse_cn_quantity, range = parse_cn_range))
-  defaults <- eval(formals(parse_cn_number)$na)
-  if (is.null(missing)) missing <- rep(list(defaults), nrow(spec))
-  if (is.list(missing) && !is.null(names(missing))) {
-    if (anyDuplicated(names(missing)) || !all(names(missing) %in% spec$column))
-      stop("Named missing markers must match selected columns uniquely.", call. = FALSE)
-    markers <- rep(list(defaults), nrow(spec))
-    markers[match(names(missing), spec$column)] <- unname(missing)
-    missing <- markers
-  }
-  if (!is.list(missing) || length(missing)!=nrow(spec) ||
-      any(!vapply(missing,function(x) is.character(x) && is.null(dim(x)),logical(1))))
-    stop('`missing` must contain one character marker vector per configured column.',call.=FALSE)
+  missing <- if ("missing" %in% names(spec)) spec$missing else cn_default_markers(nrow(spec))
   templates <- lapply(seq_len(nrow(spec)),function(i) {
     value <- tryCatch(
       parsers[[i]](character(),unit=if(units[i]=='') NULL else units[i],na=missing[[i]]),
@@ -151,7 +124,7 @@ clean_cn_table <- function(raw, spec, id_column = NULL, chunk_size = 10000L, mis
   result <- list(cleaned=cleaned,review=review,summary=summary,reasons=reasons,spec=spec)
   if (any(percent)) {
     for (i in which(percent))
-      result <- cn_table_percent(result, raw, spec, i, id_column)
+      result <- cn_table_percent(result, raw, spec, i, id_column, formats[i] != "ratio")
     result$review <- result$review[order(match(result$review$field, spec$column),
       result$review$source_row), , drop = FALSE]
     rownames(result$review) <- NULL
@@ -171,7 +144,7 @@ cn_table_unit <- function(field) {
   unit
 }
 
-cn_table_percent <- function(result, raw, spec, i, id_column) {
+cn_table_percent <- function(result, raw, spec, i, id_column, scale_points) {
   field <- spec$column[i]
   status <- paste0(field, "__status")
   active <- which(result$cleaned[[status]] == "parsed")
@@ -192,7 +165,7 @@ cn_table_percent <- function(result, raw, spec, i, id_column) {
   reason <- rep("Ratio fields cannot contain monetary or magnitude units.", length(invalid))
   columns <- if (spec$parser[i] == "range") c("lower", "upper") else "value"
   underflow <- integer()
-  for (column in columns) {
+  if (scale_points) for (column in columns) {
     key <- paste0(field, "__", column)
     value <- result$cleaned[[key]][rows]
     converted <- value / 100
@@ -215,4 +188,61 @@ cn_table_percent <- function(result, raw, spec, i, id_column) {
     result$reasons <- rbind(result$reasons, data.frame(field = field, reason = key,
       count = sum(reason == key), stringsAsFactors = FALSE))
   result
+}
+
+
+cn_default_markers <- function(n) rep(list(eval(formals(parse_cn_number)$na)), n)
+
+cn_rules <- function(spec, missing = NULL, resolve = TRUE) {
+  if (is.character(spec) && is.null(dim(spec)))
+    spec <- data.frame(column = spec, stringsAsFactors = FALSE)
+  if (!is.data.frame(spec) || !"column" %in% names(spec) || anyDuplicated(names(spec)))
+    stop("Supply column names or a specification with a column field.", call. = FALSE)
+  spec <- as.data.frame(spec)
+  if (!"parser" %in% names(spec)) spec$parser <- rep("number", nrow(spec))
+  if (!"unit" %in% names(spec)) spec$unit <- rep("auto", nrow(spec))
+  if ("missing" %in% names(spec)) {
+    if (!is.null(missing)) stop("Supply missing markers in only one place.", call. = FALSE)
+    missing <- spec$missing
+    spec$missing <- NULL
+  }
+  formats <- if ("format" %in% names(spec)) spec$format else rep("native", nrow(spec))
+  spec$format <- NULL
+  if (!setequal(names(spec),c('column','parser','unit')) ||
+      ncol(spec)!=3L || nrow(spec)==0L ||
+      any(!vapply(spec,function(column) is.character(column) && is.null(dim(column)),logical(1))) || anyNA(spec))
+    stop('`spec` needs character columns column, parser and unit.',call.=FALSE)
+  spec <- spec[,c('column','parser','unit'),drop=FALSE]
+  rownames(spec) <- NULL
+  if (any(!nzchar(spec$column)) || anyDuplicated(spec$column) ||
+      any(!spec$parser %in% c('number','quantity','range')))
+    stop('Configured columns must be unique and parsers must be number/quantity/range.',call.=FALSE)
+  if (!is.character(formats) || !is.null(dim(formats)))
+    stop("format must be a character column.", call. = FALSE)
+  special <- formats != "native"
+  invalid <- which(is.na(formats) | !formats %in% c("native", "ratio", "percent_points") |
+                     (special & !spec$unit %in% c("", "auto")))
+  if (length(invalid))
+    stop("Invalid format or conflicting unit for ", spec$column[invalid[1L]], call. = FALSE)
+  if (any(special)) {
+    spec$format <- unname(formats)
+    spec$unit[special] <- ""
+  }
+  auto <- spec$unit == "auto"
+  if (resolve && any(auto))
+    spec$unit[auto] <- vapply(spec$column[auto], cn_table_unit, character(1))
+  if (is.null(missing)) return(spec)
+  defaults <- eval(formals(parse_cn_number)$na)
+  if (is.list(missing) && !is.null(names(missing))) {
+    if (anyDuplicated(names(missing)) || !all(names(missing) %in% spec$column))
+      stop("Named missing markers must match selected columns uniquely.", call. = FALSE)
+    markers <- rep(list(defaults), nrow(spec))
+    markers[match(names(missing), spec$column)] <- unname(missing)
+    missing <- markers
+  }
+  if (!is.list(missing) || length(missing)!=nrow(spec) ||
+      any(!vapply(missing,function(x) is.character(x) && is.null(dim(x)),logical(1))))
+    stop('`missing` must contain one character marker vector per configured column.',call.=FALSE)
+  spec$missing <- unname(missing)
+  spec
 }

@@ -4,7 +4,13 @@
 \alias{cn_spec}
 \title{Build a reusable column specification}
 \usage{
-cn_spec(column, parser = "number", unit = "auto")
+cn_spec(
+  column,
+  parser = "number",
+  unit = "auto",
+  format = "native",
+  missing = NULL
+)
 }
 \arguments{
 \item{column}{Unique input column names in processing order.}
@@ -13,6 +19,12 @@ cn_spec(column, parser = "number", unit = "auto")
 
 \item{unit}{One unit or one per column. Use "auto" for header detection,
 "" for no scaling, "\%" for percentage points, or a supported monetary unit.}
+
+\item{format}{One mode or one per column. Native uses the unit, ratio keeps
+bare fractions, percent_points divides bare numbers by 100. Both ratio
+modes preserve explicit percentages and reject magnitude units.}
+
+\item{missing}{Named list of marker vectors or one vector per field in a list.}
 }
 \value{
 A plain data frame accepted by \code{\link[=clean_cn_table]{clean_cn_table()}}, \code{\link[=cn_mutate]{cn_mutate()}}

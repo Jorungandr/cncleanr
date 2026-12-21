@@ -118,7 +118,7 @@
       stopifnot(passed == 2L, installs == 0L, nrow(environment$cases) == 22L,
                 !anyDuplicated(environment$cases$case_id))
     } else if (stream) {
-      stopifnot(passed==4L,installs==0L,environment$manifest$status=='completed',
+      stopifnot(passed==5L,installs==0L,environment$manifest$status=='completed',
         identical(environment$small$review$source_row,c(2L,4L,4L)))
     } else if (table) {
       stopifnot(passed==3L,installs==0L,

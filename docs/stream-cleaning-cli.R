@@ -7,7 +7,7 @@ job <- readRDS(args[2L])
 if (is.data.frame(job)) job <- list(spec=job)
 if (!is.list(job) || is.null(names(job)) || anyDuplicated(names(job)) ||
     !'spec' %in% names(job) ||
-    any(!names(job) %in% c('spec','id_column','chunk_size','encoding','max_chunks')))
+    any(!names(job) %in% c('spec','id_column','chunk_size','encoding','max_chunks','missing','compress')))
   stop('The local configuration must contain spec and supported stream options.',call.=FALSE)
 result <- do.call(clean_cn_csv_stream,c(list(input=args[1L],output_dir=args[3L],
   resume=length(args)==4L),job))

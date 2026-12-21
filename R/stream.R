@@ -1,106 +1,103 @@
-cn_stream_config <- function(spec) {
-  if (is.character(spec)) spec <- cn_spec(spec)
-  if (is.data.frame(spec)) spec <- as.data.frame(spec)
-  if (!is.data.frame(spec) || !all(c('column','parser','unit') %in% names(spec)) ||
-      anyDuplicated(names(spec)) ||
-      any(!names(spec) %in% c('column','parser','unit','format','missing')))
-    stop('Configuration requires column/parser/unit and optional format/missing columns.',call.=FALSE)
-  base <- spec[,c('column','parser','unit'),drop=FALSE]
-  rownames(base) <- NULL
-  if (!nrow(base) || any(!vapply(base,function(x) is.character(x) && is.null(dim(x)),logical(1))))
-    stop('column/parser/unit must be nonempty character columns.',call.=FALSE)
-  for (name in names(base)) {
-    missing_value <- which(is.na(base[[name]]))
-    if(length(missing_value))
-      stop(paste0('Missing ',name,' in configuration row ',missing_value[1L],'.'),call.=FALSE)
-  }
-  formats <- if('format' %in% names(spec)) spec$format else rep('native',nrow(spec))
-  if (!is.character(formats) || !is.null(dim(formats)))
-    stop('format must be a character column.',call.=FALSE)
-  invalid <- which(is.na(formats) | !formats %in% c('native','ratio','percent_points') |
-                   (formats!='native' & base$unit!=''))
-  if(length(invalid))
-    stop(paste0('Configuration for column "',base$column[invalid[1L]],
-      '": format must be native/ratio/percent_points, with an empty unit for ratio formats.'),call.=FALSE)
-  missing <- if('missing' %in% names(spec)) spec$missing else
-    rep(list(eval(formals(parse_cn_number)$na)),nrow(spec))
-  auto <- base$unit == "auto"
-  base$unit[auto] <- vapply(base$column[auto], cn_table_unit, character(1))
-  list(spec=base,formats=unname(formats),missing=unname(missing))
+cn_stream_config <- function(spec, missing = NULL) {
+  list(spec = cn_rules(spec, missing))
 }
 
-cn_stream_batch <- function(raw,config,id_column=NULL,offset=0) {
-  batch_spec <- config$spec
-  batch_spec$unit[config$formats == 'percent_points'] <- '%'
-  result <- clean_cn_table(raw,batch_spec,id_column,
-                          chunk_size=max(1L,nrow(raw)),missing=config$missing)
-  for (i in which(config$formats == 'ratio')) {
-    field <- config$spec$column[i]
-    status_name <- paste0(field,'__status')
-    active <- which(result$cleaned[[status_name]]=='parsed')
-    compact <- gsub('[[:space:]\u00a0\u202f\u3000]','',raw[[field]],perl=TRUE)
-    monetary <- grepl('\u5143|\u4e07|\u842c|\u4ebf|\u5104|\u767e|\u5343|\u5757|\u584a|\u4eba\u6c11\u5e01|RMB|CNY|\u00a5|\uffe5',compact,ignore.case=TRUE)
-    invalid <- active[monetary[active]]
-    reason <- rep('Ratio fields cannot contain monetary or magnitude units.',length(invalid))
-    if (length(invalid)) {
-      output_columns <- switch(config$spec$parser[i],number='value',
-        quantity=c('value','qualifier'),range=c('lower','upper','lower_inclusive','upper_inclusive'))
-      generated <- paste0(field,'__',output_columns)
-      for (name in setdiff(generated,status_name)) result$cleaned[[name]][invalid] <- NA
-      result$cleaned[[status_name]][invalid] <- 'needs_review'
-      result$review <- rbind(result$review,data.frame(source_row=invalid,
-        id=if(is.null(id_column)) rep(NA_character_,length(invalid)) else raw[[id_column]][invalid],
-        field=rep(field,length(invalid)),raw=raw[[field]][invalid],reason=reason,stringsAsFactors=FALSE))
-    }
-  }
-  result$spec <- config$spec
-  result$summary$unit <- config$spec$unit
-  # Business transformations have their own status accounting after core parsing.
-  for (i in which(config$formats == 'ratio')) {
-    status <- result$cleaned[[paste0(config$spec$column[i],'__status')]]
-    result$summary[i,c('total','parsed','missing','failed')] <-
-      list(length(status),sum(status=='parsed'),sum(status=='missing'),sum(status=='needs_review'))
-  }
+cn_saved_spec <- function(config) {
+  spec <- config$spec
+  # Schema 1 stored these separately from the three base columns.
+  if (!is.null(config$formats)) spec$format <- config$formats
+  if (!is.null(config$missing)) spec$missing <- config$missing
+  cn_rules(spec)
+}
+
+cn_stream_batch <- function(raw, config, id_column = NULL, offset = 0) {
+  result <- clean_cn_table(raw, config$spec, id_column, chunk_size = max(1L, nrow(raw)))
   if (nrow(result$review) > 1L)
     result$review <- result$review[order(result$review$source_row, result$review$field), , drop = FALSE]
-  # Percentage and ratio conflicts can add failures after parser diagnostics.
-  if (nrow(result$review) && any(config$formats != "native" | config$spec$unit == "%")) {
-    parts <- lapply(config$spec$column,function(field) {
-      values <- result$review$reason[result$review$field==field]
+  if (nrow(result$review) && ("format" %in% names(result$spec) || any(result$spec$unit == "%"))) {
+    parts <- lapply(result$spec$column, function(field) {
+      values <- result$review$reason[result$review$field == field]
       keys <- unique(values)
-      data.frame(field=rep(field,length(keys)),reason=keys,
-        count=as.double(tabulate(match(values,keys),nbins=length(keys))),stringsAsFactors=FALSE)
+      data.frame(field = rep(field, length(keys)), reason = keys,
+                 count = as.double(tabulate(match(values, keys), nbins = length(keys))),
+                 stringsAsFactors = FALSE)
     })
-    result$reasons <- do.call(rbind,parts)
+    result$reasons <- do.call(rbind, parts)
   }
-  rows <- if(nrow(raw)) seq.int(offset+1,offset+nrow(raw)) else integer()
+  rows <- if (nrow(raw)) seq.int(offset + 1, offset + nrow(raw)) else integer()
   result$cleaned$.source_row <- rows
   result$review$source_row <- rows[result$review$source_row]
   rownames(result$review) <- rownames(result$reasons) <- NULL
   result
 }
 
-cn_stream_read <- function(connection,chunk_size,header=NULL) {
-  withCallingHandlers({
-    if (!is.null(header)) {
-      peek <- readLines(connection,n=1L,warn=FALSE)
-      while (length(peek) && identical(peek,''))
-        peek <- readLines(connection,n=1L,warn=FALSE)
-      if (!length(peek)) return(NULL)
-      pushBack(peek,connection)
+# scan() drops explicitly quoted empty records in single-column files.
+# Track physical lines inside quotes so only real blank lines are skipped.
+cn_single_column <- function(connection, limit) {
+  pieces <- list()
+  count <- 0
+  while (!limit || count < limit) {
+    n <- if (limit) min(65536L, limit - count) else 65536L
+    lines <- readLines(connection, n = n, warn = FALSE)
+    if (!length(lines)) break
+    if (any(grepl('"', lines, fixed = TRUE))) {
+      quote_count <- function(x) nchar(x, "bytes") - nchar(gsub('"', "", x, fixed = TRUE), "bytes")
+      inside <- cumsum(quote_count(lines)) %% 2L != 0
+      if (inside[length(lines)]) {
+        extra <- character()
+        repeat {
+          line <- readLines(connection, n = 1L, warn = FALSE)
+          if (!length(line)) stop("Unterminated field.", call. = FALSE)
+          extra <- c(extra, line)
+          if (quote_count(line) %% 2L) break
+        }
+        lines <- c(lines, extra)
+        inside <- c(inside, rep(TRUE, length(extra) - 1L), FALSE)
+      }
+      if (any(inside)) {
+        ends <- which(!inside)
+        starts <- c(1L, ends[-length(ends)] + 1L)
+        for (j in which(starts != ends))
+          lines[ends[j]] <- paste(lines[starts[j]:ends[j]], collapse = "\n")
+        lines <- lines[ends]
+      }
     }
-    arguments <- list(file=connection,header=is.null(header),nrows=chunk_size,
-      colClasses='character',na.strings=character(),fill=FALSE,
-      check.names=FALSE,stringsAsFactors=FALSE)
-    if (!is.null(header)) arguments$col.names <- header
-    value <- do.call(utils::read.csv,arguments)
-    if (.row_names_info(value,1L)>0L)
-      stop('CSV fields do not match the header.',call.=FALSE)
-    value
-  },warning=function(w) {
-    if (grepl('incomplete final line',conditionMessage(w),fixed=TRUE)) invokeRestart('muffleWarning')
-    else stop(conditionMessage(w),call.=FALSE)
-  })
+    lines <- lines[nzchar(lines)]
+    quoted <- startsWith(lines, '"')
+    if (any(quoted)) {
+      text <- lines[quoted]
+      lines[quoted] <- gsub('""', '"', substring(text, 2L, nchar(text) - 1L), fixed = TRUE)
+    }
+    pieces[[length(pieces) + 1L]] <- lines
+    count <- count + length(lines)
+  }
+  as.character(unlist(pieces, use.names = FALSE))
+}
+
+cn_stream_read <- function(connection, chunk_size, header = NULL, sep = ",") {
+  # Structure and width were checked once before opening the text connection.
+  # scan() avoids repeated inference and copying the first five records per batch.
+  withCallingHandlers({
+    first <- is.null(header)
+    if (first) {
+      line <- readLines(connection, n = 1L, warn = FALSE)
+      while (length(line) && !nzchar(line))
+        line <- readLines(connection, n = 1L, warn = FALSE)
+      if (!length(line)) stop("Missing text file header.", call. = FALSE)
+      pushBack(sub("^\ufeff", "", line), connection)
+      header <- scan(connection, what = "", sep = sep, quote = '"', nlines = 1L,
+                     quiet = TRUE, strip.white = TRUE, na.strings = character())
+      if (!length(header)) stop("Missing text file header.", call. = FALSE)
+    }
+    columns <- if (length(header) == 1L) {
+      list(cn_single_column(connection, chunk_size))
+    } else scan(connection, what = rep(list(""), length(header)), sep = sep,
+                    quote = '"', nmax = chunk_size, quiet = TRUE, na.strings = character(),
+                    multi.line = FALSE, fill = FALSE)
+    if (!first && !length(columns[[1L]])) return(NULL)
+    names(columns) <- header
+    structure(columns, class = "data.frame", row.names = .set_row_names(length(columns[[1L]])))
+  }, warning = function(w) stop(conditionMessage(w), call. = FALSE))
 }
 
 cn_stream_add_reasons <- function(current,added,fields) {
@@ -118,9 +115,9 @@ cn_stream_add_reasons <- function(current,added,fields) {
   result
 }
 
-cn_stream_save <- function(value,path) {
+cn_stream_save <- function(value, path, compress = FALSE) {
   pending <- paste0(path,'.pending')
-  saveRDS(value,pending,compress=FALSE)
+  saveRDS(value, pending, compress = compress)
   if (file.exists(path) || !file.rename(pending,path))
     stop('Checkpoint publication failed.',call.=FALSE)
 }
@@ -147,6 +144,11 @@ cn_stream_checkpoint <- function(state,path) {
 #' @param chunk_size Positive number of logical records per batch.
 #' @param encoding Input encoding: UTF-8, GB18030 or latin1.
 #' @param resume Verify and resume a partial job or verify a completed one.
+#' @param missing Optional markers as in [cn_spec()]. Supply them once.
+#' @param compress Use gzip compression for batch RDS files to trade CPU for
+#'   reduced disk use. The default is FALSE. Resume with the same setting.
+#' @param progress Optional function receiving a list of stage, rows and chunks.
+#'   Parsing events follow committed checkpoints. Callback errors release the lock.
 #' @param max_chunks Maximum new batches in this call. Defaults to unlimited.
 #' @details Output includes cleaned.csv, review.csv, summary.csv, reasons.csv,
 #'   exact RDS batches and manifest.rds. CSV text can round floating point
@@ -170,7 +172,15 @@ cn_stream_checkpoint <- function(state,path) {
 #' @importFrom utils write.table
 #' @export
 clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=10000L,
-                               encoding='UTF-8',resume=FALSE,max_chunks=Inf) {
+                               encoding='UTF-8',resume=FALSE,max_chunks=Inf,
+                               missing = NULL, progress = NULL, compress = FALSE) {
+  if (!is.logical(compress) || length(compress) != 1L || !is.null(dim(compress)) || is.na(compress))
+    stop("compress must be TRUE or FALSE.", call. = FALSE)
+  if (!is.null(progress) && !is.function(progress))
+    stop("progress must be NULL or a function.", call. = FALSE)
+  notify <- function(stage, rows, chunks) {
+    if (!is.null(progress)) progress(list(stage = stage, rows = rows, chunks = chunks))
+  }
   scalar_text <- function(x) is.character(x) && length(x)==1L &&
     is.null(dim(x)) && !is.na(x) && nzchar(x)
   if (!scalar_text(input) || !file.exists(input) || dir.exists(input) || !scalar_text(output_dir))
@@ -186,10 +196,10 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
       max_chunks<1 || max_chunks!=trunc(max_chunks))
     stop('Invalid encoding, resume flag or max_chunks.',call.=FALSE)
   input <- normalizePath(input,mustWork=TRUE)
-  config <- cn_stream_config(spec)
+  config <- cn_stream_config(spec, missing)
   input_md5 <- unname(tools::md5sum(input))
   input_bytes <- unname(file.info(input)$size)
-  cn_check_quotes(input)
+  records <- cn_check_quotes(input, encoding = encoding)
   connection <- file(input,open='rt',encoding=encoding)
   on.exit(close(connection),add=TRUE)
   first <- cn_stream_read(connection,chunk_size)
@@ -209,7 +219,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
     input_md5=input_md5,config=config,
     id_column=id_column,chunk_size=as.double(chunk_size),encoding=encoding,header=names(first),
     package_version=as.character(utils::packageVersion('cncleanr')),
-    workflow_version=1L)
+    workflow_version=2L, compress=compress)
   if (file.exists(target)) {
     if (!resume || !file.exists(file.path(target,'manifest.rds')))
       stop('Output already exists.',call.=FALSE)
@@ -236,7 +246,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
     dir.create(file.path(work,'chunks'))
     job <- list(schema=1L,signature=signature,runtime=runtime,started=as.character(Sys.time()))
     cn_stream_save(job,file.path(work,'job.rds'))
-    state <- list(rows=0,chunks=0,summary=empty$summary,reasons=empty$reasons)
+    state <- list(rows=0,chunks=0,review_records=0,summary=empty$summary,reasons=empty$reasons)
     cn_stream_checkpoint(state,file.path(work,'checkpoint-00000000.rds'))
   }
   checkpoints <- list.files(work,pattern='^checkpoint-[0-9]+[.]rds[.]commit$',full.names=TRUE)
@@ -271,8 +281,9 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
       # These paths are generated inside this job's verified working directory.
       for (file in c(part,paste0(part,'.pending'),paste0(part,'.receipt'),paste0(part,'.receipt.pending')))
         if (file.exists(file)) unlink(file)
-      cn_stream_save(result,part)
+      if (compress) cn_stream_save(result, part, compress = TRUE) else cn_stream_save(result, part)
       cn_stream_save(list(md5=unname(tools::md5sum(part)),rows=nrow(batch)),paste0(part,'.receipt'))
+      state$review_records <- state$review_records + length(unique(result$review$source_row))
       state$rows <- state$rows+nrow(batch)
       state$chunks <- state$chunks+1
       columns <- c('total','parsed','missing','failed')
@@ -280,12 +291,15 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
       state$reasons <- cn_stream_add_reasons(state$reasons,result$reasons,config$spec$column)
       checkpoint <- file.path(work,sprintf('checkpoint-%08d.rds',state$chunks))
       cn_stream_checkpoint(state,checkpoint)
+      notify("parsed", state$rows, state$chunks)
       newly_written <- newly_written+1
     }
     batch <- cn_stream_read(connection,chunk_size,header=names(first))
   }
-  if (remaining>0 || !identical(signature$input_md5,unname(tools::md5sum(input))))
+  if (remaining>0 || state$rows != records - 1 || !identical(signature$input_md5,unname(tools::md5sum(input))))
     stop('Input changed or ended before the checkpoint boundary.',call.=FALSE)
+  notify("export", state$rows, state$chunks)
+  chunk_hashes <- character(state$chunks)
   cleaned_file <- file.path(work,'cleaned.csv')
   review_file <- file.path(work,'review.csv')
   clean_connection <- file(cleaned_file,'wt',encoding='UTF-8')
@@ -294,7 +308,11 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
   on.exit(tryCatch(close(review_connection),error=function(e) NULL),add=TRUE,after=FALSE)
   tryCatch({
     for (i in seq_len(state$chunks)) {
-      result <- readRDS(file.path(work,'chunks',sprintf('part-%08d.rds',i)))
+      part <- file.path(work, 'chunks', sprintf('part-%08d.rds', i))
+      chunk_hashes[i] <- unname(tools::md5sum(part))
+      if (!identical(chunk_hashes[i], readRDS(paste0(part, '.receipt'))$md5))
+        stop("Committed chunk checksum mismatch at batch ", i, call. = FALSE)
+      result <- readRDS(part)
       for (name in c('cleaned','review'))
         write.table(result[[name]],if(name=='cleaned') clean_connection else review_connection,
           sep=',',qmethod='double',row.names=FALSE,col.names=i==1L,na='')
@@ -308,11 +326,13 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
   manifest <- list(schema=1L,status='completed',signature=signature,started=job$started,
     runtime=list(started=job$runtime,finished=runtime),
     finished=as.character(Sys.time()),rows=state$rows,chunks=state$chunks,
-    summary=state$summary,reasons=state$reasons,
+    review_records=state$review_records,summary=state$summary,reasons=state$reasons,
     files=data.frame(path=relative,bytes=unname(file.info(files)$size),
-      md5=unname(tools::md5sum(files)),stringsAsFactors=FALSE))
+      md5=c(unname(tools::md5sum(files[1:4])), chunk_hashes),stringsAsFactors=FALSE))
   pending <- file.path(work,'manifest.rds.pending')
   if (file.exists(pending)) unlink(pending)
+  if (anyNA(manifest$files$md5)) stop("Could not verify output files.", call. = FALSE)
+  cn_manifest_counts(manifest)
   cn_stream_save(manifest,file.path(work,'manifest.rds'))
   if (!file.rename(work,target)) stop('Completed directory could not be published.',call.=FALSE)
   invisible(manifest)
@@ -322,10 +342,13 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
 #'
 #' @param directory Trusted local output directory.
 #' @param manifest Completed job object, read from disk by default.
-#' @return Invisibly TRUE if all listed files match their checksums.
+#' @param deep Also validate each batch and its global record positions
+#'   and aggregate counts, using one batch at a time.
+#' @return Invisibly TRUE if the metadata and listed files pass verification.
 #' @seealso [clean_cn_csv_stream()]
 #' @export
-cn_stream_verify <- function(directory, manifest = readRDS(file.path(directory, "manifest.rds"))) {
+cn_stream_verify <- function(directory, manifest = readRDS(file.path(directory, "manifest.rds")),
+                             deep = FALSE) {
   if (!is.list(manifest) || !identical(manifest$schema,1L) || !identical(manifest$status,'completed') || !is.data.frame(manifest$files) ||
       any(grepl('(^[/\\\\]|[.][.]|:)',manifest$files$path)))
     stop('Invalid local run manifest.',call.=FALSE)
@@ -337,12 +360,27 @@ cn_stream_verify <- function(directory, manifest = readRDS(file.path(directory, 
   expected <- c("cleaned.csv", "review.csv", "summary.csv", "reasons.csv",
                 file.path("chunks", sprintf("part-%08d.rds", seq_len(n))))
   if (!identical(files$path, expected)) stop("Invalid stream file list.", call. = FALSE)
+  if (!is.logical(deep) || length(deep) != 1L || is.na(deep))
+    stop("deep must be TRUE or FALSE.", call. = FALSE)
+  cn_manifest_counts(manifest)
+  if (!identical(manifest, readRDS(file.path(directory, "manifest.rds"))))
+    stop("Supplied metadata differs from the saved manifest.", call. = FALSE)
+  if (identical(manifest$signature$workflow_version, 2L)) {
+    checkpoint <- file.path(directory, sprintf("checkpoint-%08d.rds", n))
+    if (!identical(unname(tools::md5sum(checkpoint)), readRDS(paste0(checkpoint, ".commit"))$md5))
+      stop("Final checkpoint checksum mismatch.", call. = FALSE)
+    state <- readRDS(checkpoint)
+    if (!all(vapply(names(state), function(key) identical(state[[key]], manifest[[key]]), logical(1))) ||
+        !identical(readRDS(file.path(directory, "job.rds"))$signature, manifest$signature))
+      stop("Final checkpoint and stream metadata disagree.", call. = FALSE)
+  }
   paths <- file.path(directory, files$path)
   if (!identical(unname(file.size(paths)), files$bytes))
     stop("Output checksum verification failed.", call. = FALSE)
   hashes <- unname(tools::md5sum(paths))
   if (anyNA(hashes) || !identical(hashes,manifest$files$md5))
     stop('Output checksum verification failed.',call.=FALSE)
+  if (deep) cn_verify_batches(directory, manifest)
   invisible(TRUE)
 }
 
@@ -361,7 +399,7 @@ collect_cn_stream <- function(output_dir) {
   review <- do.call(rbind,lapply(chunks,`[[`,'review'))
   rownames(cleaned) <- rownames(review) <- NULL
   list(cleaned=cleaned,review=review,summary=manifest$summary,reasons=manifest$reasons,
-       spec=manifest$signature$config$spec)
+       spec=cn_saved_spec(manifest$signature$config))
 }
 
 #' Process verified batches without loading the complete table
@@ -386,7 +424,65 @@ walk_cn_stream <- function(output_dir, fun, ...) {
   for (i in seq_len(manifest$chunks)) {
     path <- file.path(output_dir, "chunks", sprintf("part-%08d.rds", i))
     batch <- readRDS(path)
+    if (is.null(manifest$signature$workflow_version) || manifest$signature$workflow_version < 2L)
+      batch$spec <- cn_saved_spec(manifest$signature$config)
     fun(batch, i, ...)
   }
   invisible(manifest)
+}
+
+cn_manifest_counts <- function(job) {
+  invalid <- function() stop("Inconsistent stream metadata.", call. = FALSE)
+  fields <- job$summary
+  reasons <- job$reasons
+  keys <- c("total", "parsed", "missing", "failed")
+  valid <- function(x) is.numeric(x) && all(is.finite(x) & x >= 0 & x == trunc(x))
+  if (!identical(job$status, "completed") || !identical(job$schema, 1L) ||
+      !valid(job$rows) || length(job$rows) != 1L || !is.data.frame(fields) ||
+      !nrow(fields) || !all(keys %in% names(fields)) ||
+      !all(vapply(fields[keys], valid, logical(1))) ||
+      !identical(fields$field, job$signature$config$spec$column) ||
+      anyDuplicated(fields$field) || any(fields$total != job$rows) ||
+      any(fields$parsed + fields$missing + fields$failed != job$rows) ||
+      !is.data.frame(reasons) || !valid(reasons$count) ||
+      !all(reasons$field %in% fields$field) || anyNA(reasons$reason)) invalid()
+  failures <- vapply(fields$field, function(field)
+    sum(reasons$count[reasons$field == field]), numeric(1))
+  if (any(failures != fields$failed)) invalid()
+  affected <- job$review_records
+  if (!is.null(affected) && (!valid(affected) || length(affected) != 1L ||
+      affected < max(failures) || affected > min(job$rows, sum(failures)))) invalid()
+  invisible(TRUE)
+}
+
+cn_verify_batches <- function(directory, manifest) {
+  for (key in c("summary", "reasons")) {
+    csv <- utils::read.csv(file.path(directory, paste0(key, ".csv")), colClasses = "character",
+                          check.names = FALSE, na.strings = character(), fileEncoding = "UTF-8")
+    expected <- manifest[[key]]
+    if (!identical(names(csv), names(expected)) || nrow(csv) != nrow(expected) ||
+        !all(vapply(names(csv), function(name) {
+          if (is.numeric(expected[[name]]))
+            identical(as.double(csv[[name]]), as.double(expected[[name]]))
+          else identical(csv[[name]], expected[[name]])
+        }, logical(1)))) stop("CSV summary disagrees with stream metadata.", call. = FALSE)
+  }
+  records <- affected <- 0
+  keys <- c("total", "parsed", "missing", "failed")
+  totals <- manifest$summary[keys] * 0
+  for (i in seq_len(manifest$chunks)) {
+    batch <- readRDS(file.path(directory, "chunks", sprintf("part-%08d.rds", i)))
+    result <- cn_audit(batch, top = 0)
+    n <- result$overall$records
+    if (!identical(as.double(batch$cleaned$.source_row), as.double(records + seq_len(n))) ||
+        !identical(batch$summary$field, manifest$summary$field))
+      stop("Invalid record positions or fields in chunk ", i, call. = FALSE)
+    totals <- totals + batch$summary[keys]
+    affected <- affected + result$overall$review_records
+    records <- records + n
+  }
+  if (records != manifest$rows || any(totals != manifest$summary[keys]) ||
+      (!is.null(manifest$review_records) && affected != manifest$review_records))
+    stop("Chunk totals disagree with stream metadata.", call. = FALSE)
+  invisible(TRUE)
 }

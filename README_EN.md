@@ -28,13 +28,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.3.1. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.3.3. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.1")
+pak::pak("Jorungandr/cncleanr@v0.3.3")
 ```
 
 ### Development version and source installation
@@ -124,7 +124,7 @@ Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For 
 
 ## Large CSV files
 
-With 0.3.1 installed, use `job$summary` for counts, `walk_cn_stream()` for batches or `collect_cn_stream()` to load all rows. Resume with the same paths, version and configuration and `resume = TRUE`. See the [recovery guide](https://jorungandr.github.io/cncleanr/articles/streaming.html).
+With 0.3.3 installed, use `job$summary` for counts, `walk_cn_stream()` for batches or `collect_cn_stream()` to load all rows. Resume with the same paths, version and configuration and `resume = TRUE`. See the [recovery guide](https://jorungandr.github.io/cncleanr/articles/streaming.html).
 
 ```r
 library(cncleanr)
@@ -136,6 +136,23 @@ stopifnot(job$rows == 2, cn_stream_verify(target))
 walk_cn_stream(target, function(batch, i) print(sum(batch$cleaned$amount__value)))
 unlink(c(input, target), recursive = TRUE)
 ```
+
+### Reuse rules and check quality
+
+Store formats and missing markers together. In-memory, file, pipeline and streaming inputs accept the same rules. Reuse the collected `spec` to replay them. Percentage points convert 15 and 15% to 0.15. Ratio mode retains bare fractions. Supply missing markers only once.
+
+```r
+rules <- cn_spec(c("growth", "share"),
+                 format = c("percent_points", "ratio"),
+                 missing = list(growth = "withheld"))
+d <- data.frame(growth = c("15", "withheld"), share = c("0.3", "25%"))
+x <- clean_cn_table(d, rules)
+cn_check(x, min_success = 1, min_coverage = c(.default = 1, growth = .5))
+stopifnot(identical(x$cleaned$growth__value, c(.15, NA)),
+          identical(clean_cn_table(d, x$spec), x))
+```
+
+Use `cn_check(job)` on completed job counts. Use `cn_stream_verify(target, deep = TRUE)` to check global positions and totals one batch at a time. Set `compress = TRUE` for compressed chunks and keep the setting on resume. Malformed CSV and TSV quoting and widths report record and field numbers, counting the header as logical record 1. Reimport original files with suspect quoting.
 
 ## Cleaning a data frame
 

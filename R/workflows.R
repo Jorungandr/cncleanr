@@ -4,13 +4,18 @@
 #' @param parser One parser name or one per column: number, quantity or range.
 #' @param unit One unit or one per column. Use "auto" for header detection,
 #'   "" for no scaling, "%" for percentage points, or a supported monetary unit.
+#' @param format One mode or one per column. Native uses the unit, ratio keeps
+#'   bare fractions, percent_points divides bare numbers by 100. Both ratio
+#'   modes preserve explicit percentages and reject magnitude units.
+#' @param missing Named list of marker vectors or one vector per field in a list.
 #' @return A plain data frame accepted by [clean_cn_table()], [cn_mutate()]
 #'   and [read_cn_table()]. A scalar setting applies to every selected column.
 #' @examples
 #' spec <- cn_spec(c("amount", "estimate"), c("number", "quantity"))
 #' clean_cn_table(data.frame(amount = "3", estimate = "5+"), spec)$summary
 #' @export
-cn_spec <- function(column, parser = "number", unit = "auto") {
+cn_spec <- function(column, parser = "number", unit = "auto",
+                    format = "native", missing = NULL) {
   if (!is.character(column) || !is.null(dim(column)) || !length(column) ||
       anyNA(column) || any(!nzchar(column)) || anyDuplicated(column))
     stop("Supply unique, nonempty column names.", call. = FALSE)
@@ -25,8 +30,10 @@ cn_spec <- function(column, parser = "number", unit = "auto") {
   if (any(!parser %in% c("number", "quantity", "range")))
     stop("Expected number, quantity or range.", call. = FALSE)
   for (value in setdiff(unit, c("", "auto", "%"))) cn_header_multiplier(value)
-  data.frame(column = unname(column), parser = parser, unit = unit,
-             stringsAsFactors = FALSE)
+  spec <- data.frame(column = unname(column), parser = parser, unit = unit,
+                     stringsAsFactors = FALSE)
+  spec$format <- expand(format, "format")
+  cn_rules(spec, missing, resolve = FALSE)
 }
 
 #' Append parsed columns in a data-frame pipeline
@@ -72,7 +79,10 @@ cn_mutate <- function(data, spec, strict = TRUE, chunk_size = 10000L, missing = 
 
 #' Require minimum quality in every selected column
 #'
-#' @param x A result from [clean_cn_table()].
+#' @param x A result from [clean_cn_table()] or a completed stream manifest.
+#' @details Thresholds may be scalars or named vectors of per-column limits.
+#'   Use .default for unspecified columns. Otherwise omitted fields use
+#'   the argument default (one for success and zero for coverage).
 #' @param min_success Minimum parsed fraction of nonmissing values.
 #' @param min_coverage Minimum parsed fraction of all values.
 #' @return Invisibly returns x on success. Otherwise raises a
@@ -83,14 +93,30 @@ cn_mutate <- function(data, spec, strict = TRUE, chunk_size = 10000L, missing = 
 #' cn_check(x, min_success = 0.5)
 #' @export
 cn_check <- function(x, min_success = 1, min_coverage = 0) {
-  for (limit in list(min_success, min_coverage)) {
-    if (!is.numeric(limit) || is.object(limit) || length(limit) != 1L ||
-        !is.null(dim(limit)) || !is.finite(limit) || limit < 0 || limit > 1)
-      stop("Thresholds must be numbers between zero and one.", call. = FALSE)
-  }
   fields <- cn_audit(x, top = 0)$by_field
+  limits <- function(limit, fallback) {
+    if (!is.numeric(limit) || is.object(limit) || !length(limit) ||
+        !is.null(dim(limit)) || any(!is.finite(limit) | limit < 0 | limit > 1))
+      stop("Thresholds must be numbers between zero and one.", call. = FALSE)
+    if (is.null(names(limit)) && length(limit) == 1L) return(rep(limit, nrow(fields)))
+    keys <- names(limit)
+    if (is.null(keys) || anyDuplicated(keys) || anyNA(keys) || any(!nzchar(keys)) ||
+        !all(keys %in% c(".default", fields$field)))
+      stop("Invalid threshold names. Use selected columns or .default.", call. = FALSE)
+    if (".default" %in% keys) fallback <- limit[[".default"]]
+    result <- rep(fallback, nrow(fields))
+    selected <- intersect(fields$field, setdiff(keys, ".default"))
+    result[match(selected, fields$field)] <- limit[selected]
+    result
+  }
+  min_success <- limits(min_success, 1)
+  min_coverage <- limits(min_coverage, 0)
   below <- function(rate, limit) limit > 0 & (is.na(rate) | rate < limit)
-  failed <- below(fields$success_rate, min_success) | below(fields$coverage, min_coverage)
+  fields$min_success <- min_success
+  fields$min_coverage <- min_coverage
+  fields$failed_success <- below(fields$success_rate, min_success)
+  fields$failed_coverage <- below(fields$coverage, min_coverage)
+  failed <- fields$failed_success | fields$failed_coverage
   if (any(failed)) {
     message <- paste("Quality thresholds failed for", paste(fields$field[failed], collapse = ", "))
     stop(structure(list(message = message, call = NULL, fields = fields[failed, , drop = FALSE]),
