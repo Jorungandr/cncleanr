@@ -17,7 +17,7 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::pkgdown any::knitr any::rmarkdown
+          extra-packages: any::pkgdown any::knitr any::rmarkdown any::units
           needs: website
       - run: R CMD INSTALL --clean .
       - run: Rscript docs/build-site.R
