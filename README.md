@@ -26,12 +26,12 @@
 install.packages("cncleanr")
 ```
 
-下文示例以 GitHub v0.2.26 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
+下文示例以 GitHub v0.2.27 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
 分别从 0.2.6、0.2.13 和 0.2.19 开始提供，运行这些示例请安装 GitHub 版本：
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.26")
+pak::pak("Jorungandr/cncleanr@v0.2.27")
 ```
 
 ### 开发版本与源码安装
@@ -104,6 +104,19 @@ out$cleaned
 out$review
 out$summary
 stopifnot(identical(out$cleaned[["收入（万元）__value"]], c(30000, 40000, NA)))
+```
+
+### 数据质量报告
+
+`success_rate` 是成功解析数占非缺失值的比例，`coverage` 是成功解析数占全部字段值的比例。分母为零时返回 NA。同一行两列失败计为两次失败、一条待复核记录。`top` 只限制每列高频异常值的展示数量，完整明细可用 `write.csv(report$review, "review.csv", row.names = FALSE)` 导出。
+
+```r
+report <- cn_audit(out, top = 5)
+report$overall
+report$by_field
+report$reasons
+report$frequent
+stopifnot(report$overall$failed == 1, report$overall$success_rate == 4/5)
 ```
 
 ## 企业营收清洗示例
@@ -359,6 +372,7 @@ parse_cn_range(c("3万-5万", "3-5万", "10万元以上", "低于2亿"))
 | `parse_cn_quantity()` | 含 `value` 和 `qualifier` 两列的数据框 |
 | `parse_cn_range()` | 含 `lower`、`upper`、`lower_inclusive` 和 `upper_inclusive` 四列的数据框 |
 | `cn_problems()` | 含 `index`、`value` 和 `reason` 三列的数据框；没有问题时返回零行 |
+| `cn_audit()` | 汇总清洗质量，按失败原因和各列高频异常值排序 |
 | `clean_cn_table()` | 清洗指定列，返回原表、解析结果、复核记录、汇总和配置 |
 | `cn_subset()` | 筛选、重排或重复取行后的解析结果，同时更新问题行号 |
 | `cn_summary()` | 含 `counts` 和 `reasons` 两张表的列表，分别汇总解析状态及失败原因 |

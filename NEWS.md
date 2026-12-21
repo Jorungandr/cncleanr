@@ -1,3 +1,8 @@
+# cncleanr 0.2.27
+
+* Adds cn_audit() for field-level and overall quality rates, ranked failure
+  reasons, frequent failed texts and complete review records.
+
 # cncleanr 0.2.26
 
 * Adds clean_cn_table() for selected data-frame columns, automatic monetary and

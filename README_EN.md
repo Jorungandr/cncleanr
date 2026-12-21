@@ -26,13 +26,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.2.26. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.2.27. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.2.26")
+pak::pak("Jorungandr/cncleanr@v0.2.27")
 ```
 
 ### Development version and source installation
@@ -110,6 +110,19 @@ out$cleaned
 out$review
 out$summary
 stopifnot(identical(out$cleaned[["收入（万元）__value"]], c(30000, 40000, NA)))
+```
+
+### Data quality report
+
+`success_rate` is the fraction parsed among nonmissing values. `coverage` is the fraction parsed among all values. Empty denominators yield NA. Two failures on one row count as two failed values and one record needing review. `top` limits frequent texts per field. Export all failures with `write.csv(report$review, "review.csv", row.names = FALSE)`.
+
+```r
+report <- cn_audit(out, top = 5)
+report$overall
+report$by_field
+report$reasons
+report$frequent
+stopifnot(report$overall$failed == 1, report$overall$success_rate == 4/5)
 ```
 
 ## Enterprise revenue cleaning example
@@ -393,6 +406,7 @@ Every parser preserves input order and returns one result for each input. Proble
 | `parse_cn_quantity()` | A data frame with `value` and `qualifier` columns |
 | `parse_cn_range()` | A data frame with `lower`, `upper`, `lower_inclusive`, and `upper_inclusive` columns |
 | `cn_problems()` | A data frame with `index`, `value`, and `reason` columns; zero rows when there are no problems |
+| `cn_audit()` | Audit cleaned tables and rank failure reasons and frequent failed values |
 | `clean_cn_table()` | Clean selected columns and return data, review records, counts and resolved settings |
 | `cn_subset()` | A selected, reordered or repeated parser result with remapped problem indices |
 | `cn_summary()` | A list containing `counts` and `reasons` tables for parsing outcomes and failure causes |
