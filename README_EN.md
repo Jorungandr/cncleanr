@@ -1,5 +1,7 @@
 # cncleanr
 
+[Documentation](https://jorungandr.github.io/cncleanr/) · [Industry guides](https://jorungandr.github.io/cncleanr/articles/index.html)
+
 **English** | [中文](README.md)
 
 [![R-CMD-check](https://github.com/Jorungandr/cncleanr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Jorungandr/cncleanr/actions/workflows/R-CMD-check.yaml)
@@ -26,13 +28,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.3.0. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.3.1. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.0")
+pak::pak("Jorungandr/cncleanr@v0.3.1")
 ```
 
 ### Development version and source installation
@@ -119,6 +121,21 @@ unlink(path)
 `cn_check()` checks each field. Use `tryCatch(cn_check(batch), cn_quality_error = function(e) e$fields)` to inspect deficient fields. Undefined rates fail enabled checks. Set `missing = list(amount = c("", "withheld"))` to override one field and retain defaults elsewhere.
 
 Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For percent headers specify `unit = ""` for stored fractions like 0.15 or `unit = "%"` for points like 15. Excel display formatting can be lost. Store identifiers as text. Import loads the whole table into memory. See the [streaming guide](docs/stream-cleaning-guide_EN.md) for large files.
+
+## Large CSV files
+
+With 0.3.1 installed, use `job$summary` for counts, `walk_cn_stream()` for batches or `collect_cn_stream()` to load all rows. Resume with the same paths, version and configuration and `resume = TRUE`. See the [recovery guide](https://jorungandr.github.io/cncleanr/articles/streaming.html).
+
+```r
+library(cncleanr)
+input <- tempfile(fileext = ".csv")
+target <- tempfile()
+writeLines(c("id,amount", "001,3", "002,4"), input)
+job <- clean_cn_csv_stream(input, "amount", target, id_column = "id")
+stopifnot(job$rows == 2, cn_stream_verify(target))
+walk_cn_stream(target, function(batch, i) print(sum(batch$cleaned$amount__value)))
+unlink(c(input, target), recursive = TRUE)
+```
 
 ## Cleaning a data frame
 
@@ -429,6 +446,10 @@ Every parser preserves input order and returns one result for each input. Proble
 | `parse_cn_quantity()` | A data frame with `value` and `qualifier` columns |
 | `parse_cn_range()` | A data frame with `lower`, `upper`, `lower_inclusive`, and `upper_inclusive` columns |
 | `cn_problems()` | A data frame with `index`, `value`, and `reason` columns; zero rows when there are no problems |
+| `clean_cn_csv_stream()` | Clean a CSV in resumable batches |
+| `cn_stream_verify()` | Verify completed output files |
+| `walk_cn_stream()` | Visit one verified batch at a time |
+| `collect_cn_stream()` | Load the complete result into memory |
 | `cn_spec()` | Build reusable column rules |
 | `cn_mutate()` | Append parsed columns in a pipeline |
 | `read_cn_table()` | Import and clean CSV, TSV, XLS or XLSX |

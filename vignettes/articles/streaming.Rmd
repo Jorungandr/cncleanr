@@ -1,0 +1,51 @@
+---
+title: "大文件与断点恢复 · Streaming"
+---
+
+## 分批处理销售流水 · Process sales in batches
+
+用四行样例模拟一次中断。实际运行请将临时目录改为持久路径，使用默认每批一万行，根据字段长度和可用内存调整。每批结果和最终 CSV 都会占用磁盘。
+
+The example pauses after two records. Use persistent paths for real jobs. Budget disk space for both RDS chunks and final CSV files.
+
+```{r}
+library(cncleanr)
+input <- tempfile(fileext = ".csv")
+target <- tempfile()
+sales <- data.frame(id = sprintf("%03d", 1:4), amount = c("3", "4", "待查", "5"))
+write.csv(sales, input, row.names = FALSE, fileEncoding = "UTF-8")
+rules <- cn_spec("amount", unit = "万元")
+job <- clean_cn_csv_stream(input, rules, target, id_column = "id",
+                           chunk_size = 2, max_chunks = 1)
+stopifnot(job$status == "paused", job$rows == 2)
+```
+
+## 恢复与校验 · Resume and verify
+
+续跑会校验输入内容、版本和配置，重扫已提交记录以定位分块边界。强制退出后先核对 .lock 内 owner.txt 的进程是否仍在运行。旧版脚本的半成品应在原版环境完成，或用新目录重新运行。
+
+Resume checks identity and scans to the committed boundary. Verify the lock owner after forced termination. Finish older partial jobs with their original version or start a fresh output directory.
+
+```{r}
+job <- clean_cn_csv_stream(input, rules, target, id_column = "id",
+                           chunk_size = 2, resume = TRUE)
+job$summary
+stopifnot(job$rows == 4, job$summary$failed == 1, cn_stream_verify(target))
+```
+
+## 控制内存 · Summarize one batch at a time
+
+只需要质量计数时直接使用上面的汇总。计算金额时逐批累加，原始编号和失败原因可在 review.csv 复核。只读可信目录中的 RDS。
+
+Use the manifest for counts. For custom totals, visit one verified batch at a time. Only load trusted local RDS files.
+
+```{r}
+totals <- new.env()
+totals$yuan <- 0
+walk_cn_stream(target, function(batch, index) {
+  totals$yuan <- totals$yuan + sum(batch$cleaned$amount__value, na.rm = TRUE)
+})
+totals$yuan
+stopifnot(totals$yuan == 120000)
+unlink(c(input, target), recursive = TRUE)
+```

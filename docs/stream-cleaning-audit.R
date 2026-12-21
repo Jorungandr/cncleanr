@@ -1,6 +1,7 @@
 # Rscript docs/stream-cleaning-audit.R <installed-library> [retained-business-cases.csv]
 source('docs/audit-setup.R')
-source('docs/stream-cleaning.R',encoding='UTF-8')
+for (helper in c("cn_stream_save", "cn_stream_read", "cn_stream_batch", "cn_stream_config"))
+  assign(helper, getFromNamespace(helper, "cncleanr"))
 (function() {
   root <- tempfile('cncleanr-stream-audit-')
   dir.create(root)

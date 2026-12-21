@@ -1,0 +1,35 @@
+---
+title: "统计报表 · Statistics"
+---
+
+## 核对百分数口径 · Check stored units
+
+示例中增速按百分数填报，另一列已是比例。Excel 可能把显示为 15% 的单元格保存为 0.15。读入 Excel 时请为带百分号的表头明确指定单位。
+
+The growth column contains percentage points. The share column already stores fractions. Check Excel cell values before choosing a unit.
+
+```{r}
+library(cncleanr)
+d <- data.frame(growth = c("15", "15%", "暂缺", "错误"),
+                share = c(.15, .20, .25, .40))
+rules <- cn_spec(names(d), unit = c("%", ""))
+x <- clean_cn_table(d, rules, missing = list(growth = "暂缺"))
+x$cleaned
+stopifnot(identical(x$cleaned$growth__value, c(.15,.15,NA,NA)),
+          identical(x$cleaned$share__value, d$share))
+```
+
+## 设置逐列门槛 · Enforce per-field thresholds
+
+增速列有两个成功值、一个缺失和一个失败，成功率为 2/3，覆盖率为 1/2。此处用 90% 和 80% 演示如何捕获未达标字段。
+
+Two of three nonmissing growth values parsed, covering half of all rows. The example catches the fields below the chosen thresholds.
+
+```{r}
+report <- cn_audit(x)
+report$by_field
+failed <- tryCatch(cn_check(x, min_success = .9, min_coverage = .8),
+                   cn_quality_error = function(e) e$fields)
+failed
+stopifnot(identical(failed$field, "growth"))
+```

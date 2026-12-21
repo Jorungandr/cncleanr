@@ -1,0 +1,46 @@
+url: https://jorungandr.github.io/cncleanr/
+destination: outputs/site31/public
+template:
+  bootstrap: 5
+  light-switch: true
+  bslib:
+    primary: "#07665E"
+    link-color: "#07665E"
+    border-radius: "0.4rem"
+navbar:
+  structure:
+    left: [reference, articles, news]
+    right: [search, github, lightswitch]
+  components:
+    reference:
+      text: 函数参考 · Reference
+      href: reference/index.html
+    articles:
+      text: 行业教程 · Guides
+      menu:
+        - text: 财务报表 · Finance
+          href: articles/finance.html
+        - text: 招聘薪资 · Recruitment
+          href: articles/recruitment.html
+        - text: 统计报表 · Statistics
+          href: articles/statistics.html
+        - text: 大文件与断点恢复 · Streaming
+          href: articles/streaming.html
+    news:
+      text: 更新 · News
+      href: news/index.html
+reference:
+  - title: 数值与区间 · Parsers
+    contents: [parse_cn_number, parse_cn_quantity, parse_cn_range]
+  - title: 表格工作流 · Tables
+    contents: [cn_spec, read_cn_table, clean_cn_table, cn_mutate]
+  - title: 诊断与质量 · Diagnostics
+    contents: [cn_problems, cn_subset, cn_summary, cn_audit, cn_check]
+  - title: 大文件 · Streaming
+    contents: [clean_cn_csv_stream, cn_stream_verify, walk_cn_stream, collect_cn_stream]
+  - title: 包说明 · Package
+    contents: [cncleanr-package]
+articles:
+  - title: 行业应用与大文件处理
+    navbar: ~
+    contents: [articles/finance, articles/recruitment, articles/statistics, articles/streaming]

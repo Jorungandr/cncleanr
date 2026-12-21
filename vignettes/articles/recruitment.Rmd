@@ -1,0 +1,35 @@
+---
+title: "招聘薪资 · Recruitment"
+---
+
+## 保留薪资上下界 · Keep interval bounds
+
+这份模拟招聘表以人民币元/月为口径。先把面议列为缺失，计薪周期另行确认。带“13薪”的文本需要业务复核。
+
+This example uses monthly pay in yuan. Treat negotiable pay as missing and review pay-period annotations separately.
+
+```{r}
+library(cncleanr)
+jobs <- data.frame(id = c("A", "B", "C", "D"),
+                   pay = c("1-2万", "大于15000", "面议", "2万·13薪"))
+x <- clean_cn_table(jobs, cn_spec("pay", "range"), id_column = "id",
+                    missing = list(pay = c("", "面议")))
+x$cleaned
+x$review
+stopifnot(x$cleaned$pay__lower[1] == 10000, x$cleaned$pay__upper[1] == 20000,
+          is.infinite(x$cleaned$pay__upper[2]), !x$cleaned$pay__lower_inclusive[2],
+          identical(x$review$id, "D"))
+```
+
+## 筛选满足条件的职位 · Filter by a guaranteed minimum
+
+要找所有报价都严格高于 15000 的岗位，下界恰为 15000 时还要判断是否包含端点。开放区间的无限上界不适合直接计算平均薪资。
+
+For a strict minimum, inspect inclusivity when the lower bound equals the cutoff. An open upper bound cannot supply a finite midpoint.
+
+```{r}
+eligible <- with(x$cleaned, pay__status == "parsed" &
+  (pay__lower > 15000 | (pay__lower == 15000 & !pay__lower_inclusive)))
+x$cleaned[eligible, c("id", "pay")]
+stopifnot(identical(x$cleaned$id[eligible], "B"))
+```

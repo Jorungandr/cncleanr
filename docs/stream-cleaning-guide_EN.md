@@ -2,10 +2,10 @@
 
 [中文](stream-cleaning-guide.md)
 
-Run from the complete checkout root with cncleanr 0.2.26 installed.
+Install cncleanr 0.3.1 for the R examples. Run the CLI from the checkout root.
 
 ```r
-source("docs/stream-cleaning.R", local = TRUE, encoding = "UTF-8")
+library(cncleanr)
 ```
 
 ## Field configuration and first run
@@ -58,6 +58,7 @@ stopifnot(identical(small$cleaned$share__value, c(.15, .15, NA, NA)))
 stopifnot(identical(small$review$source_row, c(2L, 4L, 4L)))
 ```
 
+For batch access use `walk_cn_stream(output_dir, function(batch, i) print(batch$summary))`.
 collect_cn_stream loads all chunks into memory and suits small results. Large
 runs can use the output files and manifest summaries directly. Working memory
 depends mainly on batch size, field lengths and parsed results. Review order is
@@ -103,7 +104,7 @@ the chunk RDS files or collect_cn_stream results for exact comparisons.
 
 Intermediate files live in output-directory.work and are published to
 output-directory on completion. Resume checks input contents, configuration,
-batch size, package version, tool files and committed chunk checksums. It scans
+batch size, package version, workflow version and committed chunk checksums. It scans
 the input again to locate the checkpoint, then continues processing. Calling
 resume=TRUE on a completed run verifies outputs and returns its manifest.
 Checkpoint and CSV export failures can be retried through this path.

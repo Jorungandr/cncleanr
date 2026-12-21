@@ -1,0 +1,10 @@
+main { line-height: 1.75; }
+main h1, main h2 { letter-spacing: -.025em; font-weight: 650; }
+main h2 { margin-top: 2.25rem; }
+main table { font-variant-numeric: tabular-nums; }
+main table th { border-bottom: 2px solid #28978a; }
+main pre { border-left: 3px solid #28978a; }
+.navbar-brand { font-weight: 750; }
+@media (max-width: 48rem) {
+  main table { display: block; overflow-x: auto; }
+}

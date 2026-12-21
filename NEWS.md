@@ -1,3 +1,11 @@
+# cncleanr 0.3.1
+
+* Adds installed streaming CSV cleaning, output verification, batch callbacks
+  and collection. Resume checks package and workflow versions.
+* Adds a documentation site with runnable finance, recruitment, statistics
+  and large-file guides. Completed schema 1 directories remain readable.
+  Resume partial jobs with their original version.
+
 # cncleanr 0.3.0
 
 * Adds cn_spec(), cn_mutate(), read_cn_table() and cn_check() for reusable

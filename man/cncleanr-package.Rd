@@ -15,6 +15,7 @@ Use \code{\link[=cn_summary]{cn_summary()}} for outcome counts and failure-reaso
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://jorungandr.github.io/cncleanr/}
   \item \url{https://github.com/Jorungandr/cncleanr}
   \item Report bugs at \url{https://github.com/Jorungandr/cncleanr/issues}
 }

@@ -2,10 +2,10 @@
 
 [English](stream-cleaning-guide_EN.md)
 
-在完整仓库根目录运行，需要已安装 cncleanr 0.2.26。
+R 示例需安装 cncleanr 0.3.1。命令行脚本从仓库根目录运行。
 
 ```r
-source("docs/stream-cleaning.R", local = TRUE, encoding = "UTF-8")
+library(cncleanr)
 ```
 
 ## 字段配置与第一次运行
@@ -54,6 +54,7 @@ stopifnot(identical(small$cleaned$share__value, c(.15, .15, NA, NA)))
 stopifnot(identical(small$review$source_row, c(2L, 4L, 4L)))
 ```
 
+只需逐批处理时，可用 `walk_cn_stream(output_dir, function(batch, i) print(batch$summary))`。
 collect_cn_stream 会把所有分块加载进内存，适合较小结果。大文件直接使用输出文件
 和 manifest 的汇总。流式处理的工作内存主要由批次、字段长度和解析结果决定。
 复核顺序为源数据记录位置，再按字段名排列，重复 ID 保留每次出现的位置。
@@ -94,7 +95,7 @@ Rscript docs/stream-cleaning-cli.R input.csv config.rds output-directory --resum
 ## 恢复约定
 
 处理中间数据保存在 output-directory.work，完成后发布为 output-directory。
-恢复会检查输入内容、配置、批次大小、包版本、工具文件以及已完成分块的校验值。
+恢复会检查输入内容、配置、批次大小、包版本、工作流版本以及已完成分块的校验值。
 首次续跑通过重扫输入定位到检查点，随后继续处理。完成后再次使用 resume=TRUE
 会验证输出并返回原 manifest。检查点和 CSV 导出故障均可按这条流程重试。
 

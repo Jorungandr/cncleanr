@@ -35,7 +35,8 @@ cn_audit <- function(x, top = 10L) {
       !is.numeric(review$source_row) || !is.character(review$raw) ||
       !is.character(review$reason) || anyNA(review$reason) ||
       !all(review$field %in% fields$field) ||
-      !identical(x$cleaned$.source_row, seq_len(records))) invalid()
+      !is.numeric(x$cleaned$.source_row) ||
+      !identical(as.double(x$cleaned$.source_row), as.double(seq_len(records)))) invalid()
   frequent <- vector("list", nrow(fields))
   groups <- split(seq_len(nrow(review)), factor(review$field, levels = fields$field))
   for (i in seq_len(nrow(fields))) {

@@ -11,3 +11,7 @@
 ^CONTRIBUTING\.md$
 ^LICENSE\.md$
 ^CRAN-SUBMISSION$
+^_pkgdown\.yml$
+^pkgdown$
+^index\.md$
+^vignettes/articles$

@@ -1,0 +1,38 @@
+---
+title: "财务报表 · Finance"
+---
+
+## 把万元统一到元 · Normalize amounts
+
+示例来自虚构的季度报表。三家公司以万元填报，有一家在单元格内写了亿元。先保留编号，再检查错填的单位。
+
+This fictional quarterly report uses ten thousand yuan. Keep the company identifiers and flag the conflicting cell before aggregating.
+
+```{r}
+library(cncleanr)
+ledger <- data.frame(
+  id = c("001", "002", "003", "004"),
+  "收入（万元）" = c("35.6", "12万元", "2亿元", "保密"),
+  check.names = FALSE
+)
+field <- "收入（万元）"
+x <- clean_cn_table(ledger, field, id_column = "id",
+                    missing = list("收入（万元）" = c("", "保密")))
+x$cleaned
+x$review
+stopifnot(x$review$id == "003", x$summary$missing == 1,
+          identical(x$cleaned[[paste0(field, "__value")]], c(356000, 120000, NA, NA)))
+```
+
+## 只汇总已核实数据 · Report a subtotal
+
+先展示已解析金额的小计和参与行数。保密值及单位冲突都需要在报表中说明。只有核对过原始单据后才应修改源数据。
+
+Report how many records contributed to the subtotal. Keep withheld amounts separate from conflicting units.
+
+```{r}
+amount <- x$cleaned[[paste0(field, "__value")]]
+data.frame(included = sum(!is.na(amount)), subtotal_yuan = sum(amount, na.rm = TRUE))
+cn_audit(x)$by_field
+stopifnot(sum(amount, na.rm = TRUE) == 476000)
+```

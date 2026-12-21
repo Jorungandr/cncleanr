@@ -1,6 +1,6 @@
 Package: cncleanr
 Title: Parse Compact Numbers in Chinese Data
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: 
     person("Haotian", "Liu", , "wyvern06@163.com",
            role = c("aut", "cre", "cph"))
@@ -11,7 +11,7 @@ Description: Parses compact numeric values, qualified quantities, and ranges
     reporting values that cannot be parsed safely. Import and clean selected
     columns, audit failures and enforce column quality thresholds.
 License: MIT + file LICENSE
-URL: https://github.com/Jorungandr/cncleanr
+URL: https://jorungandr.github.io/cncleanr/, https://github.com/Jorungandr/cncleanr
 BugReports: https://github.com/Jorungandr/cncleanr/issues
 Encoding: UTF-8
 NeedsCompilation: yes
