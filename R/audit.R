@@ -51,7 +51,8 @@ cn_audit <- function(x, top = 10L) {
   records <- nrow(x$cleaned)
   positions <- x$cleaned$.source_row
   counts <- c("total", "parsed", "missing", "failed")
-  if (!nrow(fields) || !all(c("field", counts) %in% names(fields)) ||
+  if (!cn_valid_summary(fields, x$spec, x[["reasons"]]) ||
+      !nrow(fields) || !all(c("field", counts) %in% names(fields)) ||
       !identical(fields$field, x$spec$column) || anyDuplicated(fields$field) ||
       !all(c("source_row", "field", "raw", "reason", "id") %in% names(review)) ||
       !is.numeric(review$source_row) || !is.character(review$raw) ||
@@ -67,6 +68,11 @@ cn_audit <- function(x, top = 10L) {
     field <- fields$field[i]
     status <- x$cleaned[[paste0(field, "__status")]]
     rows <- groups[[i]]
+    if (length(rows) || nrow(x$reasons)) {
+      selected <- x$reasons$field == field
+      index <- match(review$reason[rows], x$reasons$reason[selected])
+      if (anyNA(index) || any(tabulate(index, sum(selected)) != x$reasons$count[selected])) invalid()
+    }
     failed <- which(status == "needs_review")
     if (!is.character(status) || length(status) != records || anyNA(status) ||
         !field %in% names(x$cleaned) ||
@@ -105,6 +111,24 @@ cn_audit <- function(x, top = 10L) {
                         missing = sum(fields$missing), failed = sum(fields$failed))
   list(overall = cn_rates(overall), by_field = cn_rates(fields), reasons = reasons,
        frequent = texts, review = review)
+}
+
+# Check the same metadata before trusting either in-memory or streamed counts.
+cn_valid_summary <- function(fields, spec, reasons) {
+  plain <- function(x) is.character(x) && is.null(dim(x)) && !anyNA(x)
+  labels <- c("field", "parser", "unit")
+  if (!is.data.frame(fields) || !is.data.frame(spec) || !is.data.frame(reasons) ||
+      anyDuplicated(names(fields)) || anyDuplicated(names(spec)) || anyDuplicated(names(reasons)) ||
+      !all(labels %in% names(fields)) || !all(vapply(fields[labels], plain, logical(1))) ||
+      !identical(fields$field, spec[["column"]]) || !identical(fields$parser, spec[["parser"]]) ||
+      !identical(fields$unit, spec[["unit"]]) || any(!nzchar(fields$field)) ||
+      any(!fields$parser %in% c("number", "quantity", "range")) ||
+      !all(c("field", "reason", "count") %in% names(reasons)) ||
+      !plain(reasons$field) || !plain(reasons$reason) || any(!nzchar(reasons$reason)) ||
+      !all(reasons$field %in% fields$field) || !is.numeric(reasons$count) ||
+      !is.null(dim(reasons$count)) || any(!is.finite(reasons$count) |
+        reasons$count <= 0 | reasons$count != trunc(reasons$count))) return(FALSE)
+  !nrow(reasons) || !anyDuplicated(reasons[c("field", "reason")])
 }
 
 cn_audit_rank <- function(values, limit) {

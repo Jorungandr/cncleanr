@@ -2,7 +2,7 @@
 
 [English](stream-cleaning-guide_EN.md)
 
-R 示例需安装 cncleanr 0.3.3。命令行脚本从仓库根目录运行。
+R 示例需安装 cncleanr 0.3.4。命令行脚本从仓库根目录运行。
 
 ```r
 library(cncleanr)

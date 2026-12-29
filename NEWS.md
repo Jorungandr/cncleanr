@@ -1,3 +1,11 @@
+# cncleanr 0.3.4
+
+* Cross-check units, parsers and per-field failure reasons during audits
+  and quality checks. Reject duplicate or inconsistent reason counts.
+* Deep stream verification compares batch rules and aggregated failure
+  reasons with the completed job, even when file checksums match.
+* Reduce repeated allocation for long multiline fields in single-column CSVs.
+
 # cncleanr 0.3.3
 
 ## Correctness and replay

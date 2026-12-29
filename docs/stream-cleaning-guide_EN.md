@@ -2,7 +2,7 @@
 
 [中文](stream-cleaning-guide.md)
 
-Install cncleanr 0.3.3 for the R examples. Run the CLI from the checkout root.
+Install cncleanr 0.3.4 for the R examples. Run the CLI from the checkout root.
 
 ```r
 library(cncleanr)

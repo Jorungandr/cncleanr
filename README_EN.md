@@ -28,13 +28,13 @@ Install from [CRAN](https://CRAN.R-project.org/package=cncleanr) (verified as 0.
 install.packages("cncleanr")
 ```
 
-The examples below target GitHub v0.3.3. Table-header units, `cn_subset()` and
+The examples below target GitHub v0.3.4. Table-header units, `cn_subset()` and
 `cn_summary()` were introduced in 0.2.6, 0.2.13 and 0.2.19 respectively.
 Install the GitHub version to run those examples:
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.3")
+pak::pak("Jorungandr/cncleanr@v0.3.4")
 ```
 
 ### Development version and source installation
@@ -124,7 +124,7 @@ Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For 
 
 ## Large CSV files
 
-With 0.3.3 installed, use `job$summary` for counts, `walk_cn_stream()` for batches or `collect_cn_stream()` to load all rows. Resume with the same paths, version and configuration and `resume = TRUE`. See the [recovery guide](https://jorungandr.github.io/cncleanr/articles/streaming.html).
+With 0.3.4 installed, use `job$summary` for counts, `walk_cn_stream()` for batches or `collect_cn_stream()` to load all rows. Resume with the same paths, version and configuration and `resume = TRUE`. See the [recovery guide](https://jorungandr.github.io/cncleanr/articles/streaming.html).
 
 ```r
 library(cncleanr)

@@ -44,15 +44,20 @@ cn_single_column <- function(connection, limit) {
       quote_count <- function(x) nchar(x, "bytes") - nchar(gsub('"', "", x, fixed = TRUE), "bytes")
       inside <- cumsum(quote_count(lines)) %% 2L != 0
       if (inside[length(lines)]) {
-        extra <- character()
+        # One logical field can span thousands of physical lines. Grow
+        # geometrically without consuming a record from the next batch.
+        extra <- character(64L)
+        used <- 0L
         repeat {
           line <- readLines(connection, n = 1L, warn = FALSE)
           if (!length(line)) stop("Unterminated field.", call. = FALSE)
-          extra <- c(extra, line)
+          used <- used + 1L
+          if (used > length(extra)) length(extra) <- 2 * length(extra)
+          extra[used] <- line
           if (quote_count(line) %% 2L) break
         }
-        lines <- c(lines, extra)
-        inside <- c(inside, rep(TRUE, length(extra) - 1L), FALSE)
+        lines <- c(lines, extra[seq_len(used)])
+        inside <- c(inside, rep(TRUE, used - 1L), FALSE)
       }
       if (any(inside)) {
         ends <- which(!inside)
@@ -437,7 +442,8 @@ cn_manifest_counts <- function(job) {
   reasons <- job$reasons
   keys <- c("total", "parsed", "missing", "failed")
   valid <- function(x) is.numeric(x) && all(is.finite(x) & x >= 0 & x == trunc(x))
-  if (!identical(job$status, "completed") || !identical(job$schema, 1L) ||
+  if (!cn_valid_summary(fields, job$signature$config$spec, reasons) ||
+      !identical(job$status, "completed") || !identical(job$schema, 1L) ||
       !valid(job$rows) || length(job$rows) != 1L || !is.data.frame(fields) ||
       !nrow(fields) || !all(keys %in% names(fields)) ||
       !all(vapply(fields[keys], valid, logical(1))) ||
@@ -470,17 +476,28 @@ cn_verify_batches <- function(directory, manifest) {
   records <- affected <- 0
   keys <- c("total", "parsed", "missing", "failed")
   totals <- manifest$summary[keys] * 0
+  reasons <- manifest$reasons[FALSE, , drop = FALSE]
   for (i in seq_len(manifest$chunks)) {
     batch <- readRDS(file.path(directory, "chunks", sprintf("part-%08d.rds", i)))
     result <- cn_audit(batch, top = 0)
     n <- result$overall$records
     if (!identical(as.double(batch$cleaned$.source_row), as.double(records + seq_len(n))) ||
-        !identical(batch$summary$field, manifest$summary$field))
+        !identical(batch$summary$field, manifest$summary$field) ||
+        !identical(batch$summary$parser, manifest$summary$parser) ||
+        !identical(batch$summary$unit, manifest$summary$unit) ||
+        (identical(manifest$signature$workflow_version, 2L) &&
+         !identical(batch$spec, manifest$signature$config$spec)))
       stop("Invalid record positions or fields in chunk ", i, call. = FALSE)
+    if (nrow(batch$reasons))
+      reasons <- cn_stream_add_reasons(reasons, batch$reasons, manifest$summary$field)
     totals <- totals + batch$summary[keys]
     affected <- affected + result$overall$review_records
     records <- records + n
   }
+  if (!identical(reasons$field, manifest$reasons$field) ||
+      !identical(reasons$reason, manifest$reasons$reason) ||
+      !identical(as.double(reasons$count), as.double(manifest$reasons$count)))
+    stop("Chunk reasons disagree with stream metadata.", call. = FALSE)
   if (records != manifest$rows || any(totals != manifest$summary[keys]) ||
       (!is.null(manifest$review_records) && affected != manifest$review_records))
     stop("Chunk totals disagree with stream metadata.", call. = FALSE)

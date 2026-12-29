@@ -28,12 +28,12 @@
 install.packages("cncleanr")
 ```
 
-下文示例以 GitHub v0.3.3 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
+下文示例以 GitHub v0.3.4 为基准。表头单位、`cn_subset()` 和 `cn_summary()`
 分别从 0.2.6、0.2.13 和 0.2.19 开始提供，运行这些示例请安装 GitHub 版本：
 
 ```r
 install.packages("pak")
-pak::pak("Jorungandr/cncleanr@v0.3.3")
+pak::pak("Jorungandr/cncleanr@v0.3.4")
 ```
 
 ### 开发版本与源码安装
@@ -118,7 +118,7 @@ Excel 需安装 readxl，使用 `read_cn_table("sales.xlsx", rules, sheet = 1)`�
 
 ## 大文件流式清洗
 
-安装 0.3.3 后可直接运行。只需统计时读取 `job$summary`。使用 `walk_cn_stream()` 逐批处理，`collect_cn_stream()` 会将全部结果放入内存。恢复任务时沿用原路径、包版本和配置，并设置 `resume = TRUE`。详见[断点恢复教程](https://jorungandr.github.io/cncleanr/articles/streaming.html)。
+安装 0.3.4 后可直接运行。只需统计时读取 `job$summary`。使用 `walk_cn_stream()` 逐批处理，`collect_cn_stream()` 会将全部结果放入内存。恢复任务时沿用原路径、包版本和配置，并设置 `resume = TRUE`。详见[断点恢复教程](https://jorungandr.github.io/cncleanr/articles/streaming.html)。
 
 ```r
 library(cncleanr)
