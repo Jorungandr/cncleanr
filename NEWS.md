@@ -1,3 +1,14 @@
+# cncleanr 0.3.6
+
+* Validate UTF-8 and GB18030 byte sequences across CSV and TSV blocks.
+  Incomplete final characters can no longer silently leave a numeric prefix.
+* Use bounded decimal rounding for long mantissas and values near double
+  limits, including values scaled by a unit or a percent sign.
+* Protect transient native string inputs and limit translation scratch memory.
+  Normalize text in one pass, including deferred character vectors.
+* Check committed batch row counts before resuming and recheck the input
+  checksum after export, before publishing a completed stream.
+
 # cncleanr 0.3.4
 
 * Cross-check units, parsers and per-field failure reasons during audits

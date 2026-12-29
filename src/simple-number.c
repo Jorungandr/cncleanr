@@ -2,10 +2,12 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
+#include <R_ext/Memory.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
 #include <string.h>
 #include <float.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <locale.h>
 #include <stdint.h>
@@ -63,6 +65,9 @@ static double simple_number(const char *text, double header)
         while (digit((unsigned char)*p)) ++p;
         if (p == fraction) return NA_REAL;
     } else if (!digits) return NA_REAL;
+    /* Longer mantissas can carry a decisive digit far beyond the first
+       binary64 rounding midpoint. Route them to the bounded converter. */
+    if (p - number > 17 + (p - number != digits)) return NA_REAL;
     if (*p == 'e' || *p == 'E') {
         ++p;
         if (*p == '+' || *p == '-') ++p;
@@ -106,11 +111,13 @@ static double simple_number(const char *text, double header)
         for (const char *q = number; q < end && *q != 'e' && *q != 'E'; ++q)
             if (*q >= '1' && *q <= '9') return NA_REAL;
     }
-    if (value != 0 && value < DBL_MIN && (multiplier != 1 || percent)) return NA_REAL;
+    if (value != 0 && value < DBL_MIN) return NA_REAL;
     value *= multiplier;
     if (!R_FINITE(value)) return NA_REAL;
     if (negative) value = -value;
     if (percent) value /= 100;
+    if (fabs(value) >= DBL_MAX / 2 || (value != 0 && fabs(value) < DBL_MIN))
+        return NA_REAL;
     if (value == 0) {
         for (const char *q = number; q < end && *q != 'e' && *q != 'E'; ++q)
             if (*q >= '1' && *q <= '9') return NA_REAL;
@@ -125,12 +132,15 @@ static SEXP simple_numbers(SEXP text, SEXP header)
     R_xlen_t size = XLENGTH(text);
     SEXP values = PROTECT(Rf_allocVector(REALSXP, size));
     double unit = REAL(header)[0];
+    void *mark = vmaxget();
     for (R_xlen_t i = 0; i < size; ++i) {
-        if (i % 16384 == 0) R_CheckUserInterrupt();
-        SEXP cell = STRING_ELT(text, i);
+        if (i % 16384 == 0) { vmaxset(mark); R_CheckUserInterrupt(); }
+        SEXP cell = PROTECT(STRING_ELT(text, i));
         REAL(values)[i] = cell == NA_STRING || Rf_getCharCE(cell) == CE_BYTES ? NA_REAL :
             simple_number(Rf_translateCharUTF8(cell), unit);
+        UNPROTECT(1);
     }
+    vmaxset(mark);
     UNPROTECT(1);
     return values;
 }
@@ -141,23 +151,25 @@ static SEXP normalize_characters(SEXP text, SEXP strip)
         LOGICAL(strip)[0] == NA_LOGICAL) Rf_error("Invalid normalization arguments.");
     int strip_spaces = LOGICAL(strip)[0];
     R_xlen_t size = XLENGTH(text);
-    size_t capacity = 1;
+    /* Output never expands. Size scratch space from the actual translation,
+       without assuming two reads of a deferred vector return the same bytes. */
+    char local[1024];
+    SEXP result = PROTECT(Rf_allocVector(STRSXP, size));
+    void *mark = vmaxget();
     for (R_xlen_t i = 0; i < size; ++i) {
-        if (i % 16384 == 0) R_CheckUserInterrupt();
-        SEXP cell = STRING_ELT(text, i);
-        if (cell == NA_STRING) continue;
+        if (i % 16384 == 0) { vmaxset(mark); R_CheckUserInterrupt(); }
+        SEXP cell = PROTECT(STRING_ELT(text, i));
+        if (cell == NA_STRING) {
+            SET_STRING_ELT(result, i, cell);
+            UNPROTECT(1);
+            continue;
+        }
         if (Rf_getCharCE(cell) == CE_BYTES)
             Rf_error("translating strings with bytes encoding is not allowed");
-        size_t length = strlen(Rf_translateCharUTF8(cell)) + 1;
-        if (length > capacity) capacity = length;
-    }
-    char *buffer = (char *) R_alloc(capacity, 1);
-    SEXP result = PROTECT(Rf_allocVector(STRSXP, size));
-    for (R_xlen_t i = 0; i < size; ++i) {
-        if (i % 16384 == 0) R_CheckUserInterrupt();
-        SEXP cell = STRING_ELT(text, i);
-        if (cell == NA_STRING) { SET_STRING_ELT(result, i, cell); continue; }
         const unsigned char *p = (const unsigned char *) Rf_translateCharUTF8(cell);
+        size_t length = strlen((const char *)p);
+        if (length > INT_MAX) Rf_error("Translated string too long.");
+        char *buffer = length < sizeof(local) ? local : R_alloc(length + 1, 1);
         char *out = buffer;
         int changed = 0;
         int ascii = 1;
@@ -200,7 +212,10 @@ static SEXP normalize_characters(SEXP text, SEXP strip)
         *out = '\0';
         SET_STRING_ELT(result, i, !changed && (ascii || Rf_getCharCE(cell) == CE_UTF8) ? cell :
             Rf_mkCharCE(buffer, CE_UTF8));
+        UNPROTECT(1);
+        if (buffer != local) vmaxset(mark);
     }
+    vmaxset(mark);
     Rf_setAttrib(result, R_NamesSymbol, Rf_getAttrib(text, R_NamesSymbol));
     UNPROTECT(1);
     return result;
@@ -225,6 +240,7 @@ static int compare_midpoint(const char *digits, size_t length, int exponent,
         integer = (left << (a - common)) + (right << (b - common));
         power = common - 54;
     }
+    if (!integer) Rf_error("Invalid decimal midpoint.");
     while (!(integer & 1)) { integer >>= 1; ++power; }
     unsigned char decimal[1100]; /* least significant digit first */
     size_t used = 0;
@@ -260,9 +276,11 @@ static int compare_midpoint(const char *digits, size_t length, int exponent,
    correct it, only for the bounded long-significand fallback. */
 static SEXP decimal_boundary(SEXP text)
 {
-    if (TYPEOF(text) != STRSXP || XLENGTH(text) != 1 || STRING_ELT(text, 0) == NA_STRING)
+    if (TYPEOF(text) != STRSXP || XLENGTH(text) != 1)
         Rf_error("Invalid decimal boundary argument.");
-    const char *input = CHAR(STRING_ELT(text, 0));
+    SEXP cell = PROTECT(STRING_ELT(text, 0));
+    if (cell == NA_STRING) Rf_error("Invalid decimal boundary argument.");
+    const char *input = CHAR(cell);
     size_t length = strlen(input);
     if (length > 1200) Rf_error("Decimal boundary input is not bounded.");
     char digits[1200];
@@ -309,6 +327,7 @@ static SEXP decimal_boundary(SEXP text)
             int comparison = compare_midpoint(digits, used, exponent, value, next);
             if (comparison > 0 || (comparison == 0 && odd)) { value = next; continue; }
         }
+        UNPROTECT(1);
         return Rf_ScalarReal(value);
     }
     Rf_error("Decimal conversion candidate is outside the rounding neighborhood.");

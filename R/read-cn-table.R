@@ -56,10 +56,13 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
 cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8") {
   # Decode other encodings before scanning so multibyte code units cannot
   # be mistaken for quotes or delimiters.
-  bytes_mode <- encoding %in% c("UTF-8", "UTF-8-BOM", "GB18030", "latin1")
+  key <- toupper(encoding)
+  if (key == "UTF8") key <- "UTF-8"
+  bytes_mode <- key %in% c("UTF-8", "UTF-8-BOM", "GB18030", "LATIN1")
   connection <- if (bytes_mode) file(input, "rb") else file(input, "rt", encoding = encoding)
   on.exit(close(connection))
-  state <- c(0, 1, 1, 0, 0)
+  codec <- if (key %in% c("UTF-8", "UTF-8-BOM")) 1 else if (key == "GB18030") 2 else 0
+  state <- c(0, 1, 1, 0, 0, codec, 0)
   delimiter <- charToRaw(sep)
   first <- TRUE
   repeat {
@@ -69,7 +72,7 @@ cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8") {
       lines <- readLines(connection, n = 1024L, warn = FALSE)
       block <- if (length(lines)) charToRaw(paste0(paste(lines, collapse = "\n"), "\n")) else raw()
     }
-    if (first && identical(block[seq_len(min(3L, length(block)))],
+    if (first && codec == 1 && identical(block[seq_len(min(3L, length(block)))],
                            as.raw(c(239, 187, 191)))) block <- block[-(1:3)]
     first <- FALSE
     state <- .Call(C_csv_block, block, delimiter, state)

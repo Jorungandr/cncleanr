@@ -127,13 +127,20 @@ cn_stream_save <- function(value, path, compress = FALSE) {
     stop('Checkpoint publication failed.',call.=FALSE)
 }
 
+cn_stream_hash <- function(path) {
+  hash <- unname(tools::md5sum(path))
+  if (length(hash) != 1L || is.na(hash))
+    stop("Cannot compute checksum for ", basename(path), call. = FALSE)
+  hash
+}
+
 cn_stream_checkpoint <- function(state,path) {
   if (file.exists(paste0(path,'.commit')))
     stop('A committed checkpoint already exists.',call.=FALSE)
   for (file in c(path,paste0(path,'.pending'),paste0(path,'.commit.pending')))
     if (file.exists(file)) unlink(file)
   cn_stream_save(state,path)
-  cn_stream_save(list(md5=unname(tools::md5sum(path))),paste0(path,'.commit'))
+  cn_stream_save(list(md5=cn_stream_hash(path)),paste0(path,'.commit'))
 }
 
 #' Stream a CSV to a resumable cleaning directory
@@ -202,7 +209,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
     stop('Invalid encoding, resume flag or max_chunks.',call.=FALSE)
   input <- normalizePath(input,mustWork=TRUE)
   config <- cn_stream_config(spec, missing)
-  input_md5 <- unname(tools::md5sum(input))
+  input_md5 <- cn_stream_hash(input)
   input_bytes <- unname(file.info(input)$size)
   records <- cn_check_quotes(input, encoding = encoding)
   connection <- file(input,open='rt',encoding=encoding)
@@ -259,15 +266,24 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
   index <- as.double(sub('^checkpoint-([0-9]+)[.]rds[.]commit$','\\1',basename(checkpoints)))
   commit_file <- checkpoints[which.max(index)]
   checkpoint_file <- sub('[.]commit$','',commit_file)
-  if (!identical(unname(tools::md5sum(checkpoint_file)),readRDS(commit_file)$md5))
+  if (!identical(cn_stream_hash(checkpoint_file),readRDS(commit_file)$md5))
     stop('Checkpoint checksum verification failed.',call.=FALSE)
   state <- readRDS(checkpoint_file)
+  if (!identical(as.double(state$chunks), max(index)))
+    stop("Checkpoint index mismatch.", call. = FALSE)
+  committed <- 0
   for (i in seq_len(state$chunks)) {
     part <- file.path(work,'chunks',sprintf('part-%08d.rds',i))
     receipt <- readRDS(paste0(part,'.receipt'))
-    if (!identical(unname(tools::md5sum(part)),receipt$md5))
+    if (!identical(cn_stream_hash(part),receipt$md5))
       stop('A committed chunk failed its checksum.',call.=FALSE)
+    if (!is.numeric(receipt$rows) || length(receipt$rows) != 1L ||
+        !is.finite(receipt$rows) || receipt$rows < 0 || receipt$rows > chunk_size ||
+        receipt$rows != trunc(receipt$rows) || (i < state$chunks && receipt$rows != chunk_size))
+      stop("Invalid committed chunk row count.", call. = FALSE)
+    committed <- committed + receipt$rows
   }
+  if (committed != state$rows) stop("Checkpoint row count mismatch.", call. = FALSE)
   remaining <- state$rows
   batch <- first
   newly_written <- 0
@@ -287,7 +303,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
       for (file in c(part,paste0(part,'.pending'),paste0(part,'.receipt'),paste0(part,'.receipt.pending')))
         if (file.exists(file)) unlink(file)
       if (compress) cn_stream_save(result, part, compress = TRUE) else cn_stream_save(result, part)
-      cn_stream_save(list(md5=unname(tools::md5sum(part)),rows=nrow(batch)),paste0(part,'.receipt'))
+      cn_stream_save(list(md5=cn_stream_hash(part),rows=nrow(batch)),paste0(part,'.receipt'))
       state$review_records <- state$review_records + length(unique(result$review$source_row))
       state$rows <- state$rows+nrow(batch)
       state$chunks <- state$chunks+1
@@ -301,7 +317,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
     }
     batch <- cn_stream_read(connection,chunk_size,header=names(first))
   }
-  if (remaining>0 || state$rows != records - 1 || !identical(signature$input_md5,unname(tools::md5sum(input))))
+  if (remaining>0 || state$rows != records - 1)
     stop('Input changed or ended before the checkpoint boundary.',call.=FALSE)
   notify("export", state$rows, state$chunks)
   chunk_hashes <- character(state$chunks)
@@ -314,7 +330,7 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
   tryCatch({
     for (i in seq_len(state$chunks)) {
       part <- file.path(work, 'chunks', sprintf('part-%08d.rds', i))
-      chunk_hashes[i] <- unname(tools::md5sum(part))
+      chunk_hashes[i] <- cn_stream_hash(part)
       if (!identical(chunk_hashes[i], readRDS(paste0(part, '.receipt'))$md5))
         stop("Committed chunk checksum mismatch at batch ", i, call. = FALSE)
       result <- readRDS(part)
@@ -337,6 +353,8 @@ clean_cn_csv_stream <- function(input,spec,output_dir,id_column=NULL,chunk_size=
   pending <- file.path(work,'manifest.rds.pending')
   if (file.exists(pending)) unlink(pending)
   if (anyNA(manifest$files$md5)) stop("Could not verify output files.", call. = FALSE)
+  if (!identical(signature$input_md5, cn_stream_hash(input)))
+    stop("Input changed before publication.", call. = FALSE)
   cn_manifest_counts(manifest)
   cn_stream_save(manifest,file.path(work,'manifest.rds'))
   if (!file.rename(work,target)) stop('Completed directory could not be published.',call.=FALSE)
@@ -372,7 +390,7 @@ cn_stream_verify <- function(directory, manifest = readRDS(file.path(directory, 
     stop("Supplied metadata differs from the saved manifest.", call. = FALSE)
   if (identical(manifest$signature$workflow_version, 2L)) {
     checkpoint <- file.path(directory, sprintf("checkpoint-%08d.rds", n))
-    if (!identical(unname(tools::md5sum(checkpoint)), readRDS(paste0(checkpoint, ".commit"))$md5))
+    if (!identical(cn_stream_hash(checkpoint), readRDS(paste0(checkpoint, ".commit"))$md5))
       stop("Final checkpoint checksum mismatch.", call. = FALSE)
     state <- readRDS(checkpoint)
     if (!all(vapply(names(state), function(key) identical(state[[key]], manifest[[key]]), logical(1))) ||

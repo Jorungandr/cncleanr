@@ -236,9 +236,17 @@ parse_cn_number <- function(
   }
   scale <- multiplier
   scale[percent] <- .01
-  extreme <- !is.finite(value) | abs(value) < .Machine$double.xmin | nchar(number_text) > 1100L
+  width <- nchar(number_text)
+  extreme <- !is.finite(value) | abs(value) < .Machine$double.xmin | width > 1100L
+  long <- which(width > 17L)
+  if (length(long)) {
+    body <- sub("[eE].*$", "", number_text[long])
+    extreme[long] <- extreme[long] | nchar(body) - grepl(".", body, fixed = TRUE) > 17L
+  }
   value <- value * multiplier
   value[percent] <- value[percent] / 100
+  extreme <- extreme | !is.finite(value) | abs(value) >= .Machine$double.xmax / 2 |
+    abs(value) < .Machine$double.xmin
   # ponytail: only boundary inputs need decimal exponent adjustment; ordinary
   # values retain the established conversion and rounding path.
   if (any(extreme)) value[extreme] <- convert_cn_scaled_boundary(number_text[extreme], scale[extreme])
@@ -304,7 +312,8 @@ convert_cn_scaled_boundary <- function(text, scale) {
     mantissa <- paste0(substring(digits, 1L, 1L), ".", substring(digits, 2L))
     if (!is.finite(exponent)) return(if (exponent > 0) Inf else 0)
     canonical <- paste0(mantissa, "e", sprintf("%.0f", exponent))
-    if (nchar(parts[[1L]]) > 1100L) {
+    if (exponent >= 307 || exponent <= -308 || nchar(digits) > 17L ||
+        nchar(parts[[1L]]) > 1100L) {
       if (exponent > 309) return(Inf)
       if (exponent < -325) return(0)
       return(.Call(C_decimal_boundary, canonical))
