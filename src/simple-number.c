@@ -116,7 +116,7 @@ static double simple_number(const char *text, double header)
     if (!R_FINITE(value)) return NA_REAL;
     if (negative) value = -value;
     if (percent) value /= 100;
-    if (fabs(value) >= DBL_MAX / 2 || (value != 0 && fabs(value) < DBL_MIN))
+    if (fabs(value) >= 0x1p1019 || (value != 0 && fabs(value) < 0x1p-1020))
         return NA_REAL;
     if (value == 0) {
         for (const char *q = number; q < end && *q != 'e' && *q != 'E'; ++q)

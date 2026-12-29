@@ -84,7 +84,8 @@ stopifnot(
 )
 
 # Independent known answers also run when suggested packages are unavailable.
-stopifnot(identical(parse_cn_number('1e309%'), 1e307),
+# Use exact binary64 constants: decimal literal parsing varies by platform.
+stopifnot(identical(parse_cn_number('1e309%'), 0x1.c7b1f3cac7433p+1019),
           identical(parse_cn_number('1e-330\u4e07\u4ebf'), 1e-318))
 underflow <- suppressWarnings(parse_cn_number('1e-999'))
 stopifnot(is.na(underflow), identical(cn_problems(underflow)$reason,

@@ -245,8 +245,7 @@ parse_cn_number <- function(
   }
   value <- value * multiplier
   value[percent] <- value[percent] / 100
-  extreme <- extreme | !is.finite(value) | abs(value) >= .Machine$double.xmax / 2 |
-    abs(value) < .Machine$double.xmin
+  extreme <- extreme | !is.finite(value) | abs(value) >= 2^1019 | abs(value) < 2^-1020
   # ponytail: only boundary inputs need decimal exponent adjustment; ordinary
   # values retain the established conversion and rounding path.
   if (any(extreme)) value[extreme] <- convert_cn_scaled_boundary(number_text[extreme], scale[extreme])
@@ -312,7 +311,7 @@ convert_cn_scaled_boundary <- function(text, scale) {
     mantissa <- paste0(substring(digits, 1L, 1L), ".", substring(digits, 2L))
     if (!is.finite(exponent)) return(if (exponent > 0) Inf else 0)
     canonical <- paste0(mantissa, "e", sprintf("%.0f", exponent))
-    if (exponent >= 307 || exponent <= -308 || nchar(digits) > 17L ||
+    if (exponent >= 306 || exponent <= -308 || nchar(digits) > 17L ||
         nchar(parts[[1L]]) > 1100L) {
       if (exponent > 309) return(Inf)
       if (exponent < -325) return(0)

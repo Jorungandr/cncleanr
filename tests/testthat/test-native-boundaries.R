@@ -9,6 +9,8 @@ test_that("rounding respects midpoint tails and finite limits after scaling", {
              "1.7976931348623158e304\u4e07", "1.7976931348623158e310%")
   expect_identical(parse_cn_number(upper, strict = TRUE), .Machine$double.xmax * c(1,-1,1,1))
   expect_identical(parse_cn_number("2.4703282292062328e-324"), 2^-1074)
+  expect_identical(parse_cn_number(c("1e307", "1e308", "1e-308")),
+                   c(0x1.c7b1f3cac7433p+1019, 0x1.1ccf385ebc8a0p+1023, 0x0.730d67819e8d2p-1022))
   bad <- suppressWarnings(parse_cn_number(c("1.7976931348623159e308", "2.4703282292062327e-324")))
   expect_identical(cn_problems(bad)$index, 1:2)
 })

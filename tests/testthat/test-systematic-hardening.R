@@ -25,11 +25,13 @@ test_that('final decimal scale is applied before extreme conversion loses inform
   x <- c('1e309%', '1e-330万亿', '(1e309%)', '１e－３３０万亿',
          '1,000e-333万亿', '1e-320万亿')
   result <- parse_cn_number(x, strict = TRUE)
-  expect_equal(result[c(1, 3)], c(1e307, -1e307))
+  # Exact binary64 roundings of 1e307, 1e-308 and 1e308. Some R builds
+  # parse the corresponding decimal literals a few ULPs away.
+  expect_identical(result[c(1, 3)], c(0x1.c7b1f3cac7433p+1019, -0x1.c7b1f3cac7433p+1019))
   expect_identical(as.numeric(result[c(2, 4, 5)]), rep(1e-318, 3))
-  expect_identical(result[6], 1e-308)
+  expect_identical(result[6], 0x0.730d67819e8d2p-1022)
   expect_identical(parse_cn_number('1e-330', unit = '万亿', strict = TRUE), 1e-318)
-  expect_equal(parse_cn_quantity('约1e309%', strict = TRUE)$value, 1e307)
+  expect_identical(parse_cn_quantity('约1e309%', strict = TRUE)$value, 0x1.c7b1f3cac7433p+1019)
   expect_identical(parse_cn_range('1e-330-2e-330万亿', strict = TRUE)$lower, 1e-318)
   bad <- suppressWarnings(parse_cn_number(c('1e-999', '1e309', '1e-323%')))
   expect_true(all(is.na(bad)))
@@ -72,7 +74,7 @@ test_that('boundary conversion has independent scale and zero gold values', {
              paste0('1', strrep('0', 10000), 'e-10000'))
   result <- parse_cn_number(cases, strict = TRUE)
   expect_identical(as.numeric(result[1:6]), rep(1e-321, 6))
-  expect_identical(result[7], 1e308)
+  expect_identical(result[7], 0x1.1ccf385ebc8a0p+1023)
   expect_identical(1 / result[8], -Inf)
   expect_identical(result[9], 1)
   for (parser in list(parse_cn_number, parse_cn_quantity, parse_cn_range)) {

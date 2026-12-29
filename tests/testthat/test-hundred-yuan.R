@@ -47,7 +47,7 @@ test_that('hundred-yuan native conversion retains boundary and malformed-text sa
   native <- .Call(cncleanr:::C_simple_numbers,c('3百元','1.5百元','1百','1百元x','1百元%'),NA_real_)
   expect_identical(native,c(300,150,NA_real_,NA_real_,NA_real_))
   expect_identical(.Call(cncleanr:::C_simple_numbers,c('3','3百元'),100),c(300,300))
-  expect_identical(parse_cn_number(c('1e-325百元','1e306百元')),c(1e-323,1e308))
+  expect_identical(parse_cn_number(c('1e-325百元','1e306百元')),c(2^-1073,0x1.1ccf385ebc8a0p+1023))
   expect_identical(parse_cn_number('1e-325',unit='百元'),1e-323)
   expect_error(parse_cn_number('1e-330百元',strict=TRUE),'underflows')
   expect_error(parse_cn_number('1e307百元',strict=TRUE),'finite double range')
