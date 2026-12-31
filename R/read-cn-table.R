@@ -4,6 +4,10 @@
 #' @inheritParams clean_cn_table
 #' @param sheet Excel sheet name or positive position. Defaults to the first sheet.
 #' @param encoding Text file encoding, default UTF-8. Excel uses readxl.
+#' @param skip Non-negative integer number of leading lines (CSV/TSV) or rows
+#'   (Excel) to skip before the header. Defaults to `0L`.
+#' @param range Optional Excel cell range passed to `readxl::read_excel()`.
+#'   Only accepted for `.xls` and `.xlsx` files.
 #' @details Text files are read as character data with literal missing markers.
 #'   Excel requires the optional readxl package. Excel numeric cells contain
 #'   stored values, so display formats (leading zeros or percentages) may be
@@ -18,16 +22,26 @@
 #' unlink(path)
 #' @export
 read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
-                          encoding = "UTF-8", chunk_size = 10000L, missing = NULL) {
+                          encoding = "UTF-8", chunk_size = 10000L, missing = NULL,
+                          skip = 0L, range = NULL) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !is.null(dim(path)) ||
       !file.exists(path) || dir.exists(path))
     stop("Supply a readable local file path.", call. = FALSE)
+  if (!is.numeric(skip) || is.object(skip) || length(skip) != 1L ||
+      !is.null(dim(skip)) || is.na(skip) || !is.finite(skip) ||
+      skip < 0 || skip != trunc(skip) || skip > .Machine$integer.max)
+    stop("`skip` must be a non-negative integer.", call. = FALSE)
+  skip <- as.integer(skip)
+  if (!is.null(range) && (!is.character(range) || length(range) != 1L ||
+      is.na(range) || !nzchar(range) || !is.null(dim(range))))
+    stop("`range` must be NULL or a single nonempty Excel cell range.", call. = FALSE)
   ext <- tolower(tools::file_ext(path))
   excel <- ext %in% c("xls", "xlsx")
   if (excel) {
     if (!requireNamespace("readxl", quietly = TRUE))
       stop("Install readxl to import Excel files.", call. = FALSE)
-    raw <- readxl::read_excel(path, sheet = sheet, col_types = "text", na = character(),
+    raw <- readxl::read_excel(path, sheet = sheet, range = range, skip = skip,
+                              col_types = "text", na = character(),
                               trim_ws = FALSE, .name_repair = "minimal")
     if (is.character(spec)) spec <- cn_spec(spec)
     if (is.data.frame(spec) && is.character(spec$column) && !anyNA(spec$column)) {
@@ -38,16 +52,18 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
              paste(spec$column[which(auto & percent)], collapse = ", "), call. = FALSE)
     }
   } else {
-    if (!ext %in% c("csv", "tsv") || !is.null(sheet))
-      stop("Use CSV, TSV, XLS or XLSX. Only Excel accepts sheet.", call. = FALSE)
+    if (!ext %in% c("csv", "tsv") || !is.null(sheet) || !is.null(range))
+      stop("Use CSV, TSV, XLS or XLSX. Only Excel accepts sheet and range.", call. = FALSE)
     if (!is.character(encoding) || length(encoding) != 1L || is.na(encoding) ||
         !nzchar(encoding) || !is.null(dim(encoding)))
       stop("Supply a file encoding.", call. = FALSE)
-    records <- cn_check_quotes(path, if (ext == "csv") "," else "\t", encoding)
+    sep <- if (ext == "csv") "," else "\t"
+    records <- if (skip == 0L) cn_check_quotes(path, sep, encoding) else NULL
     connection <- file(path, "rt", encoding = encoding)
     on.exit(close(connection))
-    raw <- cn_stream_read(connection, 0L, sep = if (ext == "csv") "," else "\t")
-    if (nrow(raw) != records - 1)
+    if (skip > 0L) readLines(connection, n = skip, warn = FALSE)
+    raw <- cn_stream_read(connection, 0L, sep = sep)
+    if (!is.null(records) && nrow(raw) != records - 1)
       stop("The decoded record count differs from the validated file.", call. = FALSE)
   }
   clean_cn_table(raw, spec, id_column, chunk_size, missing)

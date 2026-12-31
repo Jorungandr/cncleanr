@@ -11,7 +11,9 @@ read_cn_table(
   sheet = NULL,
   encoding = "UTF-8",
   chunk_size = 10000L,
-  missing = NULL
+  missing = NULL,
+  skip = 0L,
+  range = NULL
 )
 }
 \arguments{
@@ -37,6 +39,12 @@ percentages are already scaled. Monetary or magnitude tokens need review.}
 
 \item{missing}{Optional list of character missing markers in specification order,
 or a named list overriding only selected fields.}
+
+\item{skip}{Non-negative integer number of leading lines (CSV/TSV) or rows
+(Excel) to skip before the header. Defaults to \code{0L}.}
+
+\item{range}{Optional Excel cell range passed to \code{readxl::read_excel()}.
+Only accepted for \code{.xls} and \code{.xlsx} files.}
 }
 \value{
 The same list as \code{\link[=clean_cn_table]{clean_cn_table()}}.
