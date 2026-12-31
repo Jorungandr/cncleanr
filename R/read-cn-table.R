@@ -58,18 +58,18 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
         !nzchar(encoding) || !is.null(dim(encoding)))
       stop("Supply a file encoding.", call. = FALSE)
     sep <- if (ext == "csv") "," else "\t"
-    records <- if (skip == 0L) cn_check_quotes(path, sep, encoding) else NULL
+    records <- cn_check_quotes(path, sep, encoding, skip = skip)
     connection <- file(path, "rt", encoding = encoding)
     on.exit(close(connection))
     if (skip > 0L) readLines(connection, n = skip, warn = FALSE)
     raw <- cn_stream_read(connection, 0L, sep = sep)
-    if (!is.null(records) && nrow(raw) != records - 1)
+    if (nrow(raw) != records - 1)
       stop("The decoded record count differs from the validated file.", call. = FALSE)
   }
   clean_cn_table(raw, spec, id_column, chunk_size, missing)
 }
 
-cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8") {
+cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8", skip = 0L) {
   # Decode other encodings before scanning so multibyte code units cannot
   # be mistaken for quotes or delimiters.
   key <- toupper(encoding)
@@ -77,10 +77,34 @@ cn_check_quotes <- function(input, sep = ",", encoding = "UTF-8") {
   bytes_mode <- key %in% c("UTF-8", "UTF-8-BOM", "GB18030", "LATIN1")
   connection <- if (bytes_mode) file(input, "rb") else file(input, "rt", encoding = encoding)
   on.exit(close(connection))
+  if (skip > 0L) {
+    if (bytes_mode) {
+      # Skip physical lines (LF or CRLF) without validating preamble quotes/widths.
+      remaining <- as.integer(skip)
+      buf <- raw()
+      while (remaining > 0L) {
+        chunk <- readBin(connection, "raw", n = 65536L)
+        if (!length(chunk)) break
+        buf <- c(buf, chunk)
+        lf <- which(buf == as.raw(0x0a))
+        if (length(lf) >= remaining) {
+          pos <- lf[remaining]
+          remainder <- if (pos < length(buf)) buf[(pos + 1L):length(buf)] else raw()
+          seek(connection, where = seek(connection) - length(remainder))
+          remaining <- 0L
+        } else {
+          remaining <- remaining - length(lf)
+          buf <- raw()
+        }
+      }
+    } else {
+      readLines(connection, n = as.integer(skip), warn = FALSE)
+    }
+  }
   codec <- if (key %in% c("UTF-8", "UTF-8-BOM")) 1 else if (key == "GB18030") 2 else 0
   state <- c(0, 1, 1, 0, 0, codec, 0)
   delimiter <- charToRaw(sep)
-  first <- TRUE
+  first <- skip == 0L
   repeat {
     if (bytes_mode) {
       block <- readBin(connection, "raw", n = 1048576L)

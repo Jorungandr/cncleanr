@@ -23,3 +23,25 @@ test_that("read_cn_table supports skip on TSV files", {
   expect_identical(res$cleaned$id, c("001", "002"))
   expect_identical(res$cleaned$amount__value, c(20000, 5))
 })
+
+test_that("read_cn_table validates quotes and encoding after skipped preamble", {
+  work_dir <- tempfile("cncleanr-skip-check-")
+  dir.create(work_dir)
+  on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
+
+  # Preamble with odd quote is ignored when skipped.
+  ok_csv <- file.path(work_dir, "ok.csv")
+  writeLines(c("Report \"Title", "Generated 2026", "id,amount", "001,3", "002,4"), ok_csv)
+  res <- read_cn_table(ok_csv, "amount", id_column = "id", skip = 2L)
+  expect_identical(res$cleaned$amount__value, c(3, 4))
+
+  # Malformed quote after skipped preamble must still be rejected.
+  bad_csv <- file.path(work_dir, "bad.csv")
+  writeLines(c("Report Title", "Generated 2026", "id,amount", "001,1\"2\"3"), bad_csv)
+  expect_error(read_cn_table(bad_csv, "amount", skip = 2L), "record 2, field 2")
+
+  # Invalid UTF-8 after skipped preamble must still be rejected.
+  bad_utf8 <- file.path(work_dir, "bad-utf8.csv")
+  writeBin(c(charToRaw("Title\nid,amount\n001,12"), as.raw(0xff)), bad_utf8)
+  expect_error(read_cn_table(bad_utf8, "amount", skip = 1L), "record 2, field 2")
+})
