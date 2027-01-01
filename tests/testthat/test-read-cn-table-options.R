@@ -45,3 +45,20 @@ test_that("read_cn_table validates quotes and encoding after skipped preamble", 
   writeBin(c(charToRaw("Title\nid,amount\n001,12"), as.raw(0xff)), bad_utf8)
   expect_error(read_cn_table(bad_utf8, "amount", skip = 1L), "record 2, field 2")
 })
+
+test_that("read_cn_table supports n_max previews and validates n_max", {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path), add = TRUE)
+  writeLines(c("id,amount", "001,1", "002,2", "003,3"), path)
+
+  expect_error(read_cn_table(path, "amount", n_max = -1), "n_max")
+  expect_error(read_cn_table(path, "amount", n_max = 1.5), "n_max")
+  expect_error(read_cn_table(path, "amount", n_max = NA_real_), "n_max")
+
+  preview <- read_cn_table(path, "amount", id_column = "id", n_max = 2L)
+  expect_identical(preview$cleaned$id, c("001", "002"))
+  expect_identical(preview$cleaned$amount__value, c(1, 2))
+
+  empty <- read_cn_table(path, "amount", id_column = "id", n_max = 0L)
+  expect_identical(nrow(empty$cleaned), 0L)
+})

@@ -13,7 +13,8 @@ read_cn_table(
   chunk_size = 10000L,
   missing = NULL,
   skip = 0L,
-  range = NULL
+  range = NULL,
+  n_max = Inf
 )
 }
 \arguments{
@@ -45,6 +46,9 @@ or a named list overriding only selected fields.}
 
 \item{range}{Optional Excel cell range passed to \code{readxl::read_excel()}.
 Only accepted for \code{.xls} and \code{.xlsx} files.}
+
+\item{n_max}{Maximum number of data rows to read after the header.
+Defaults to \code{Inf} (all rows). Useful for quick previews before full import.}
 }
 \value{
 The same list as \code{\link[=clean_cn_table]{clean_cn_table()}}.

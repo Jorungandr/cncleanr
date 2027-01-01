@@ -8,6 +8,8 @@
 #'   (Excel) to skip before the header. Defaults to `0L`.
 #' @param range Optional Excel cell range passed to `readxl::read_excel()`.
 #'   Only accepted for `.xls` and `.xlsx` files.
+#' @param n_max Maximum number of data rows to read after the header.
+#'   Defaults to `Inf` (all rows). Useful for quick previews before full import.
 #' @details Text files are read as character data with literal missing markers.
 #'   Excel requires the optional readxl package. Excel numeric cells contain
 #'   stored values, so display formats (leading zeros or percentages) may be
@@ -23,7 +25,7 @@
 #' @export
 read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
                           encoding = "UTF-8", chunk_size = 10000L, missing = NULL,
-                          skip = 0L, range = NULL) {
+                          skip = 0L, range = NULL, n_max = Inf) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !is.null(dim(path)) ||
       !file.exists(path) || dir.exists(path))
     stop("Supply a readable local file path.", call. = FALSE)
@@ -32,6 +34,10 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
       skip < 0 || skip != trunc(skip) || skip > .Machine$integer.max)
     stop("`skip` must be a non-negative integer.", call. = FALSE)
   skip <- as.integer(skip)
+  if (!is.numeric(n_max) || is.object(n_max) || length(n_max) != 1L ||
+      !is.null(dim(n_max)) || is.na(n_max) || n_max < 0 ||
+      (is.finite(n_max) && (n_max != trunc(n_max) || n_max > .Machine$integer.max)))
+    stop("`n_max` must be Inf or a non-negative integer.", call. = FALSE)
   if (!is.null(range) && (!is.character(range) || length(range) != 1L ||
       is.na(range) || !nzchar(range) || !is.null(dim(range))))
     stop("`range` must be NULL or a single nonempty Excel cell range.", call. = FALSE)
@@ -41,7 +47,7 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
     if (!requireNamespace("readxl", quietly = TRUE))
       stop("Install readxl to import Excel files.", call. = FALSE)
     raw <- readxl::read_excel(path, sheet = sheet, range = range, skip = skip,
-                              col_types = "text", na = character(),
+                              n_max = n_max, col_types = "text", na = character(),
                               trim_ws = FALSE, .name_repair = "minimal")
     if (is.character(spec)) spec <- cn_spec(spec)
     if (is.data.frame(spec) && is.character(spec$column) && !anyNA(spec$column)) {
@@ -65,6 +71,8 @@ read_cn_table <- function(path, spec, id_column = NULL, sheet = NULL,
     raw <- cn_stream_read(connection, 0L, sep = sep)
     if (nrow(raw) != records - 1)
       stop("The decoded record count differs from the validated file.", call. = FALSE)
+    if (is.finite(n_max) && nrow(raw) > n_max)
+      raw <- raw[seq_len(as.integer(n_max)), , drop = FALSE]
   }
   clean_cn_table(raw, spec, id_column, chunk_size, missing)
 }
