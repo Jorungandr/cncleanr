@@ -120,7 +120,7 @@ unlink(path)
 
 `cn_check()` checks each field. Use `tryCatch(cn_check(batch), cn_quality_error = function(e) e$fields)` to inspect deficient fields. Undefined rates fail enabled checks. Set `missing = list(amount = c("", "withheld"))` to override one field and retain defaults elsewhere.
 
-Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For percent headers specify `unit = ""` for stored fractions like 0.15 or `unit = "%"` for points like 15. Excel display formatting can be lost. Store identifiers as text. Import loads the whole table into memory. See the [streaming guide](docs/stream-cleaning-guide_EN.md) for large files.
+Excel requires readxl. Use `read_cn_table("sales.xlsx", rules, sheet = 1)`. For percent headers specify `unit = ""` for stored fractions like 0.15 or `unit = "%"` for points like 15. Excel display formatting can be lost. Store identifiers as text. On `main`, `read_cn_table()` also supports `skip` (skip leading preamble lines while keeping full quote and encoding validation on the body), `range` (Excel cell range), and `n_max` (row limit for quick previews). See the [batch import guide](docs/batch-import-workflow_EN.md) for shared rules across files/sheets and the [review backfill guide](docs/review-backfill-workflow_EN.md) for safe manual corrections. Import loads the whole table into memory. See the [streaming guide](docs/stream-cleaning-guide_EN.md) for large files.
 
 ## Large CSV files
 

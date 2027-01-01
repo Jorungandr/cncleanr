@@ -114,7 +114,7 @@ unlink(path)
 
 `cn_check()` 会检查每一列，失败时可用 `tryCatch(cn_check(batch), cn_quality_error = function(e) e$fields)` 取得不达标的列。启用的指标缺少分母时会判为不达标。按列指定缺失值可用 `missing = list(amount = c("", "保密"))`，其余列沿用默认值。
 
-Excel 需安装 readxl，使用 `read_cn_table("sales.xlsx", rules, sheet = 1)`。表头带百分号时，单元格存储为 0.15 用 `unit = ""`，存储为 15 用 `unit = "%"`。Excel 显示格式可能丢失，编号应在源文件中存成文本。文件入口整表载入内存，大文件见[流式教程](docs/stream-cleaning-guide.md)。
+Excel 需安装 readxl，使用 `read_cn_table("sales.xlsx", rules, sheet = 1)`。表头带百分号时，单元格存储为 0.15 用 `unit = ""`，存储为 15 用 `unit = "%"`。Excel 显示格式可能丢失，编号应在源文件中存成文本。`main` 分支中 `read_cn_table()` 还支持 `skip`（跳过前置说明行，正文仍执行完整引号与编码校验）、`range`（Excel 单元格范围）和 `n_max`（导入前抽样预览）。多文件/多工作表共用规则见[批量导入指南](docs/batch-import-workflow.md)，人工修订回填见[复核回填指南](docs/review-backfill-workflow.md)。文件入口整表载入内存，大文件见[流式教程](docs/stream-cleaning-guide.md)。
 
 ## 大文件流式清洗
 
